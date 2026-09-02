@@ -13,14 +13,65 @@ CREATE TABLE usuarios (
   ra VARCHAR(30) NOT NULL UNIQUE,
   senha_hash VARCHAR(255) NOT NULL,
   email VARCHAR(180) NULL,
+<<<<<<< HEAD
+  email_verificado_em DATETIME NULL,
+  turma VARCHAR(10) NULL,
+  bio VARCHAR(240) NOT NULL DEFAULT '',
+  livro_favorito_ref VARCHAR(100) NULL,
+  tema_perfil VARCHAR(20) NOT NULL DEFAULT 'blue',
+  cpf VARCHAR(20) NULL,
+  tipo ENUM('ALUNO', 'PROFESSOR', 'EXTERNO', 'ADM') NOT NULL DEFAULT 'ALUNO',
+  ativo TINYINT(1) NOT NULL DEFAULT 1,
+  sessao_versao INT UNSIGNED NOT NULL DEFAULT 1,
+  criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_usuarios_email (email),
+=======
   cpf VARCHAR(20) NULL,
   tipo ENUM('ALUNO', 'PROFESSOR', 'EXTERNO', 'ADM') NOT NULL DEFAULT 'ALUNO',
   ativo TINYINT(1) NOT NULL DEFAULT 1,
   criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
   INDEX idx_usuarios_nome (nome),
   INDEX idx_usuarios_tipo_ativo (tipo, ativo)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+<<<<<<< HEAD
+CREATE TABLE email_verificacoes (
+  id CHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  nome VARCHAR(180) NOT NULL,
+  ra VARCHAR(30) NOT NULL,
+  senha_hash VARCHAR(255) NOT NULL,
+  email VARCHAR(180) NOT NULL,
+  tipo ENUM('ALUNO', 'PROFESSOR') NOT NULL,
+  codigo_hash VARCHAR(255) NOT NULL,
+  tentativas TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  expira_em DATETIME NOT NULL,
+  reenviar_apos DATETIME NOT NULL,
+  solicitado_ip_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_email_verificacoes_ra (ra),
+  UNIQUE KEY uq_email_verificacoes_email (email),
+  INDEX idx_email_verificacoes_expira (expira_em)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE recuperacoes_senha (
+  id CHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  usuario_id BIGINT UNSIGNED NOT NULL,
+  codigo_hash VARCHAR(255) NOT NULL,
+  tentativas TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  expira_em DATETIME NOT NULL,
+  token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  confirmado_em DATETIME NULL,
+  token_expira_em DATETIME NULL,
+  solicitado_ip_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_recuperacao_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE CASCADE,
+  INDEX idx_recuperacoes_usuario (usuario_id, criado_em),
+  INDEX idx_recuperacoes_expira (expira_em)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+=======
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
 CREATE TABLE livros (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   numero_tombo VARCHAR(60) NOT NULL UNIQUE,

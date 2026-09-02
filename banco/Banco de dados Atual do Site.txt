@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 {
   "users": [
     {
@@ -284,4 +285,292 @@
       "unread": false
     }
   ]
+=======
+{
+  "users": [
+    {
+      "id": "admin-1",
+      "name": "Haidê Augusta Rosa",
+      "ra": "99999",
+      "role": "ADM",
+      "email": "haide.rosa@etec.sp.gov.br",
+      "cpf": "999.999.999-99",
+      "active": true,
+      "passwordHash": "1a5376ad727d65213a79f3108541cf95012969a0d3064f108b5dd6e7f8c19b89"
+    },
+    {
+      "id": "user-1787094653201",
+      "name": "Enzo Sonego Souza",
+      "ra": "10614",
+      "role": "ALUNO",
+      "email": "enzo.souza8@aluno.cps.sp.gov.br",
+      "active": true,
+      "passwordHash": "f3ce908afe35466df2d8bb5a5039cb1954d119db1bdcb87a236d40d21ba63edf"
+    },
+    {
+      "id": "user-1787099314928",
+      "name": "Everton Natal de França Junior",
+      "ra": "10685",
+      "role": "ALUNO",
+      "email": "everton.franca01@alunos.cps.sp.gov",
+      "active": true,
+      "passwordHash": "68f72952cfa06b7edde3f23899b473941622c194f6a167f4aa8881dd89fd6320"
+    },
+    {
+      "id": "user-1787135906692",
+      "name": "Arthur Pierote Coelho",
+      "ra": "10595",
+      "role": "ALUNO",
+      "email": "arthurpierote@gmail.com",
+      "active": true,
+      "passwordHash": "a5bbc9ad04d0b13c8cf910771021e9fc256fda78279d93884236c89a03cc2994"
+    },
+    {
+      "id": "user-1787136159357",
+      "name": "Janice Zilio Martins Pedroso",
+      "ra": "00956",
+      "role": "ADM",
+      "email": "janicepedroso@gmail.com",
+      "active": true,
+      "passwordHash": "179ba58f343d87935d43b5a991e2363b9dfd43961896cb45909f92fe4a588897"
+    },
+    {
+      "id": "user-1787136521084",
+      "name": "Matheus Campanha Serra",
+      "ra": "10564",
+      "role": "ALUNO",
+      "email": "mcampanhaserra@gmail.com",
+      "active": true,
+      "passwordHash": "7f8cab8273d531363efff65b01eb72a532f1ad60568fb1b7d4fde1686928452a"
+    },
+    {
+      "id": "user-1787136678496",
+      "name": "Cunha Dias",
+      "ra": "10795",
+      "role": "ALUNO",
+      "email": "pedrophcd20091222@gmail.com",
+      "active": true,
+      "passwordHash": "980fad1839fd78bea19ef83ce0f82ceb2cd5b89f33e224f3c4ef9d4d57e7f034"
+    },
+    {
+      "id": "user-1787142645318",
+      "name": "João Gabriel Almeida lemes de Souza",
+      "ra": "10576",
+      "role": "ALUNO",
+      "email": "joaogabriellemess@gmail.com",
+      "active": true,
+      "passwordHash": "eb1cfd0feba2de4fa139942b9806d458241f50c85ade35ee8a86cc0b0d7df0ce"
+    },
+    {
+      "id": "user-1787142733810",
+      "name": "Murilo Beccheri Pereira",
+      "ra": "10577",
+      "role": "ALUNO",
+      "email": "Muri.b.pereira@gmail.com",
+      "active": true,
+      "passwordHash": "362f21125df3fdc3c3e51f1211fa0c604b6f4a162b3005533875a968f5089f05"
+    },
+    {
+      "id": "user-1787142881594",
+      "name": "Livia Mantovani",
+      "ra": "10735",
+      "role": "ALUNO",
+      "email": "livia.mantovani1@gmail.com",
+      "active": true,
+      "passwordHash": "2a66b2042488b90773288a0c5cc192e71edf34bb548249d30cf516cfe46b8d2d"
+    },
+    {
+      "id": "user-1787142883859",
+      "name": "Lorena Beatriz Dias Pereira",
+      "ra": "10803",
+      "role": "ALUNO",
+      "email": "lorenabeatriz18062010@gmail.com",
+      "active": true,
+      "passwordHash": "97182ab4db393af192da34c0545b7ee7299bd10ce1881b4ef4f6c451c63ffc78"
+    },
+    {
+      "id": "user-1787155776101",
+      "name": "Isabelly Vitória dos Santos Silva",
+      "ra": "10674",
+      "role": "ALUNO",
+      "email": "i9734968@gmail.com",
+      "active": true,
+      "passwordHash": "23db714d98563afd687591b93af63dcf96d8e132a6ec9c810414eb7de864245d"
+    },
+    {
+      "id": "user-1787159958286",
+      "name": "Mara Marelli",
+      "ra": "37725",
+      "role": "ALUNO",
+      "email": "marasilviamarelli@gmail.com",
+      "active": true,
+      "passwordHash": "c1ace327c5e3fcd28f31ce3b6c5dbac95283ecf9aa0c32982575c662dcc9d872"
+    },
+    {
+      "id": "user-1787222729116",
+      "name": "Vinicius Yuji Vechi",
+      "ra": "10588",
+      "role": "ALUNO",
+      "email": "enzosonego106@gmail.com",
+      "active": true,
+      "passwordHash": "dd96596b5ba547121e5b504788a1e5c11b018ecf63b9702f3cffcd972e9c9a0e"
+    }
+  ],
+  "books": [
+    {
+      "id": "book-1787230336250",
+      "code": "006590",
+      "title": "Como eu era antes de você",
+      "authorFirst": "Jojo",
+      "authorLast": "MOYES",
+      "author": "Jojo MOYES",
+      "publisher": "Intrinseca",
+      "genre": "Literatura inglesa",
+      "isbn": "978-8580573299",
+      "year": 2016,
+      "pages": 288,
+      "total": 1,
+      "description": "Romance dramático escrito por Jojo Moyes, adaptado para o cinema em 2016. A história acompanha Louisa Clark, uma jovem alegre e sem grandes ambições, que vira cuidadora de Will Traynor, um ex-banqueiro rico que ficou tetraplégico após um acidente. Os dois mudam a vida um do outro em uma jornada marcante sobre amor, escolhas e transformação pessoal.",
+      "cover": "wilful-amethyst-dyibz4ns.edgeone.dev"
+    },
+    {
+      "id": "book-1787143170294",
+      "code": "LIV-0002",
+      "title": "test2",
+      "authorFirst": "Rachel",
+      "authorLast": "Leigh",
+      "author": "Rachel Leigh",
+      "publisher": "DARK Box",
+      "genre": "Fantasia",
+      "isbn": "9786555655582",
+      "year": 1945,
+      "pages": 67,
+      "total": 1,
+      "description": "..",
+      "cover": "data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20500%20700%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%23315c99%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%2314233d%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22500%22%20height%3D%22700%22%20fill%3D%22url(%23g)%22%2F%3E%3Ccircle%20cx%3D%22425%22%20cy%3D%2295%22%20r%3D%22120%22%20fill%3D%22%23f5bd72%22%20opacity%3D%22.85%22%2F%3E%3Ccircle%20cx%3D%2270%22%20cy%3D%22635%22%20r%3D%22190%22%20fill%3D%22%23fff%22%20opacity%3D%22.07%22%2F%3E%3Cpath%20d%3D%22M0%20505%20C130%20450%20210%20575%20500%20475%20L500%20700%20L0%20700Z%22%20fill%3D%22%230d1b32%22%20opacity%3D%22.5%22%2F%3E%3Ctext%20x%3D%2242%22%20y%3D%22110%22%20fill%3D%22%23fff%22%20font-family%3D%22Arial%22%20font-size%3D%2218%22%20letter-spacing%3D%224%22%3ETECHUB%20%E2%80%A2%20BIBLIOTECA%3C%2Ftext%3E%3Ctext%20x%3D%2242%22%20y%3D%22385%22%20fill%3D%22%23fff%22%20font-family%3D%22Arial%22%20font-size%3D%2242%22%20font-weight%3D%22700%22%3Etest2%3C%2Ftext%3E%3Ctext%20x%3D%2242%22%20y%3D%22432%22%20fill%3D%22%23dbe7f8%22%20font-family%3D%22Arial%22%20font-size%3D%2219%22%3ERachel%20Leigh%3C%2Ftext%3E%3Crect%20x%3D%2242%22%20y%3D%22500%22%20width%3D%2264%22%20height%3D%225%22%20rx%3D%222.5%22%20fill%3D%22%23f5bd72%22%2F%3E%3C%2Fsvg%3E"
+    }
+  ],
+  "reservations": [
+    {
+      "id": "res-1787142709358",
+      "userId": "user-1787142645318",
+      "bookId": "book-1787142582257",
+      "status": "DEVOLVIDO",
+      "reservedAt": "2026-08-19T12:31:49.358Z",
+      "pickupDate": "2026-08-19T12:36:58.112Z",
+      "dueDate": "2026-09-02T12:36:58.112Z",
+      "returnDate": "2026-08-19T12:36:58.895Z"
+    },
+    {
+      "id": "res-1787142750501",
+      "userId": "user-1787142733810",
+      "bookId": "book-1787142582257",
+      "status": "DEVOLVIDO",
+      "reservedAt": "2026-08-19T12:32:30.501Z",
+      "promotedAt": "2026-08-19T12:36:58.895Z",
+      "pickupDate": "2026-08-19T12:37:00.184Z",
+      "dueDate": "2026-09-02T12:37:00.184Z",
+      "returnDate": "2026-08-19T12:37:00.648Z"
+    },
+    {
+      "id": "res-1787142906492",
+      "userId": "user-1787142881594",
+      "bookId": "book-1787142582257",
+      "status": "DEVOLVIDO",
+      "reservedAt": "2026-08-19T12:35:06.492Z",
+      "promotedAt": "2026-08-19T12:37:00.648Z",
+      "pickupDate": "2026-08-19T12:37:01.823Z",
+      "dueDate": "2026-09-02T12:37:01.823Z",
+      "returnDate": "2026-08-19T12:37:02.071Z"
+    },
+    {
+      "id": "res-1787142968749",
+      "userId": "user-1787142881594",
+      "bookId": "book-1787142582257",
+      "status": "DEVOLVIDO",
+      "reservedAt": "2026-08-19T12:36:08.749Z",
+      "pickupDate": "2026-08-19T12:37:57.586Z",
+      "dueDate": "2026-09-02T12:37:57.586Z",
+      "returnDate": "2026-08-19T12:38:02.281Z"
+    },
+    {
+      "id": "res-1787159522169",
+      "userId": "user-1787094653201",
+      "bookId": "book-1787159231085",
+      "status": "DEVOLVIDO",
+      "reservedAt": "2026-08-19T17:12:02.169Z",
+      "pickupDate": "2026-08-19T17:07:50.386Z",
+      "dueDate": "2026-09-02T17:07:50.389Z",
+      "returnDate": "2026-08-19T17:07:50.849Z"
+    },
+    {
+      "id": "res-1787160011540",
+      "userId": "user-1787159958286",
+      "bookId": "book-1787143170294",
+      "status": "DEVOLVIDO",
+      "reservedAt": "2026-08-19T17:20:11.540Z",
+      "pickupDate": "2026-08-19T22:22:39.773Z",
+      "dueDate": "2026-09-02T22:22:39.773Z",
+      "returnDate": "2026-08-19T22:22:40.712Z"
+    },
+    {
+      "id": "res-1787187146777",
+      "userId": "user-1787142645318",
+      "bookId": "book-1787159231085",
+      "status": "CANCELADO",
+      "reservedAt": "2026-08-20T00:52:26.777Z",
+      "cancelledAt": "2026-08-20T00:53:02.905Z"
+    },
+    {
+      "id": "res-1787225166273",
+      "userId": "user-1787094653201",
+      "bookId": "book-1787143170294",
+      "status": "RETIRADO",
+      "reservedAt": "2026-08-20T11:26:06.273Z",
+      "pickupDate": "2026-08-20T11:26:31.948Z",
+      "dueDate": "2026-09-03T11:26:31.950Z"
+    },
+    {
+      "id": "res-1787225487452",
+      "userId": "user-1787222729116",
+      "bookId": "book-1787143170294",
+      "status": "AGUARDANDO",
+      "reservedAt": "2026-08-20T11:31:27.452Z"
+    }
+  ],
+  "notifications": [
+    {
+      "id": "not-1787143020648",
+      "userId": "user-1787142881594",
+      "title": "Livro disponível para empréstimo",
+      "message": "O livro test está disponível para você retirar.",
+      "date": "2026-08-19T12:37:00.648Z",
+      "unread": true
+    },
+    {
+      "id": "not-1787143018895",
+      "userId": "user-1787142733810",
+      "title": "Livro disponível para empréstimo",
+      "message": "O livro test está disponível para você retirar.",
+      "date": "2026-08-19T12:36:58.896Z",
+      "unread": true
+    },
+    {
+      "id": "not-1787142929468",
+      "userId": "user-1787142733810",
+      "title": "Livro disponível para empréstimo",
+      "message": "O livro test está disponível para você retirar.",
+      "date": "2026-08-19T12:35:29.469Z",
+      "unread": false
+    },
+    {
+      "id": "not-2",
+      "userId": "admin-1",
+      "title": "Painel pronto",
+      "message": "Acompanhe reservas, filas e empréstimos pelo painel administrativo.",
+      "date": "2026-08-18T22:38:02.590Z",
+      "unread": false
+    }
+  ]
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
 }
