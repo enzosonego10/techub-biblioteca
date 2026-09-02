@@ -11,6 +11,11 @@ const DEMO_USER_IDS = new Set(['user-1', 'user-2', 'user-3', 'user-4', 'user-5',
 const DEMO_BOOK_IDS = new Set(['book-1', 'book-2', 'book-3', 'book-4', 'book-5', 'book-6', 'book-7', 'book-8']);
 const CATALOG_PAGE_SIZE = 24;
 const ADMIN_BOOK_PAGE_SIZE = 50;
+<<<<<<< HEAD
+const CLASSROOMS = ['1MTEC', '1EMIF', '2MTEC', '2EMIF', '3MTEC', '3EMIF'];
+const PROFILE_THEMES = ['blue', 'violet', 'orange', 'green', 'rose', 'cyan'];
+=======
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
 const WEEK_DAYS = [
   { key: 'segunda', label: 'Segunda-feira' },
   { key: 'terca', label: 'Terça-feira' },
@@ -118,18 +123,35 @@ function safeCoverSource(value) {
   return '';
 }
 
+<<<<<<< HEAD
+function institutionalEmailIsValid(email, role) {
+  const normalized = String(email || '').trim().toLowerCase();
+  const separator = normalized.lastIndexOf('@');
+  if (separator <= 0) return false;
+  const domain = normalized.slice(separator + 1);
+  return role === 'PROFESSOR' ? domain === 'cps.sp.gov.br' : domain === 'aluno.cps.sp.gov.br';
+}
+
+=======
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
 function seedBook(data) {
   return normalizeBook(data);
 }
 
 function seedDB() {
   return {
+<<<<<<< HEAD
+    users: [],
+=======
     users: [{ id: 'admin-1', name: 'Haidê Augusta Rosa', ra: '99999', role: 'ADM', email: 'haide.rosa@etec.sp.gov.br', active: true, passwordHash: '' }],
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
     books: [],
     reservations: [],
     notifications: []
   };
 
+<<<<<<< HEAD
+=======
   /* Dados de demonstração antigos mantidos apenas como referência histórica.
      O sistema não os utiliza mais. */
   const books = [
@@ -176,6 +198,7 @@ function seedDB() {
       { id: 'not-2', userId: 'admin-1', title: 'Painel pronto', message: 'Acompanhe reservas, filas e empréstimos pelo painel administrativo.', date: ago(0), unread: true }
     ]
   };
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
 }
 
 function removeDemoData() {
@@ -200,7 +223,15 @@ function normalizeDatabase(value) {
     ...source,
     users: Array.isArray(source.users) ? source.users.map(user => ({
       ...user,
+<<<<<<< HEAD
+      role: ['ADM', 'PROFESSOR', 'EXTERNO'].includes(user.role) ? user.role : 'ALUNO',
+      classroom: CLASSROOMS.includes(user.classroom) ? user.classroom : '',
+      bio: String(user.bio || '').slice(0, 240),
+      favoriteBookId: user.favoriteBookId === null || user.favoriteBookId === undefined ? '' : String(user.favoriteBookId),
+      profileTheme: PROFILE_THEMES.includes(user.profileTheme) ? user.profileTheme : 'blue'
+=======
       role: ['ADM', 'PROFESSOR', 'EXTERNO'].includes(user.role) ? user.role : 'ALUNO'
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
     })) : [],
     books: Array.isArray(source.books) ? source.books.map(normalizeBook) : [],
     reservations: Array.isArray(source.reservations) ? source.reservations : [],
@@ -270,6 +301,15 @@ async function loadDatabase() {
     try { db = normalizeDatabase(JSON.parse(localStorage.getItem(STORAGE_KEY)) || seedDB()); } catch { db = seedDB(); }
     if (publicBooks.length) db.books = publicBooks;
   }
+<<<<<<< HEAD
+  if (serverSessionUser) {
+    const stateUser = db.users.find(item => item.ra === serverSessionUser.ra && item.active);
+    if (stateUser) mergeServerUser(stateUser, serverSessionUser);
+  }
+  if (IS_HTTP_BACKEND && !serverSessionUser) sessionStorage.removeItem(SESSION_KEY);
+  const beforeNormalization = JSON.stringify(db);
+  removeDemoData();
+=======
   if (IS_HTTP_BACKEND && !serverSessionUser) sessionStorage.removeItem(SESSION_KEY);
   const beforeNormalization = JSON.stringify(db);
   removeDemoData();
@@ -285,6 +325,7 @@ async function loadDatabase() {
   if (administrator && administrator.passwordHash === await hashPassword('techub123')) {
     administrator.passwordHash = await hashPassword('111111111');
   }
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
   lastLocalSnapshot = JSON.stringify(db);
   localStorage.setItem(STORAGE_KEY, lastLocalSnapshot);
   if (beforeNormalization !== JSON.stringify(db) && currentUser()) await saveDatabase();
@@ -361,8 +402,25 @@ function currentUser() {
   return db?.users.find(user => user.id === id && user.active) || null;
 }
 
+<<<<<<< HEAD
+function mergeServerUser(target, serverUser = {}) {
+  if (!target || !serverUser) return target;
+  target.name = serverUser.name || serverUser.nome || target.name;
+  target.email = serverUser.email ?? target.email;
+  target.role = serverUser.role || serverUser.tipo || target.role;
+  target.classroom = CLASSROOMS.includes(serverUser.classroom) ? serverUser.classroom : '';
+  target.bio = String(serverUser.bio || '').slice(0, 240);
+  target.favoriteBookId = serverUser.favoriteBookId === null || serverUser.favoriteBookId === undefined ? '' : String(serverUser.favoriteBookId);
+  target.profileTheme = PROFILE_THEMES.includes(serverUser.profileTheme) ? serverUser.profileTheme : 'blue';
+  return target;
+}
+
+function getBook(id) { return db.books.find(book => String(book.id) === String(id)); }
+function getUser(id) { return db.users.find(user => String(user.id) === String(id)); }
+=======
 function getBook(id) { return db.books.find(book => book.id === id); }
 function getUser(id) { return db.users.find(user => user.id === id); }
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
 function bookOrPlaceholder(id) {
   return getBook(id) || normalizeBook({
     id,
@@ -436,6 +494,20 @@ function renderLogin() {
     </section>
     <section class="login-panel"><div class="login-card">
       <div class="brand"><span class="brand-mark">✦</span><div>TecHUB<small>Biblioteca escolar</small></div></div>
+<<<<<<< HEAD
+      <h2>Bem-vindo de volta</h2><p>Entre com seu RA e RM/senha para acessar sua biblioteca.</p>
+      <form id="login-form">
+        <div class="field"><label for="login-ra">RA</label><input id="login-ra" name="ra" inputmode="numeric" maxlength="8" placeholder="Digite seu RA" required></div>
+        <div class="field"><label for="login-password">RM / senha</label><div class="password-wrap"><input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Digite seu RM ou senha" required><button class="password-toggle" type="button" data-action="toggle-password" aria-label="Mostrar senha">◉</button></div></div>
+        <div class="form-error" id="login-error"></div>
+        <button class="primary-btn wide" type="submit">Entrar na biblioteca <span>→</span></button>
+      </form>
+      <button class="recovery-btn wide" type="button" data-action="open-recovery-form">
+        <span class="recovery-btn-icon" aria-hidden="true">?</span>
+        <span class="recovery-btn-copy"><strong>Esqueci meu RM / senha</strong><small>Receber um código no e-mail institucional</small></span>
+        <span class="recovery-btn-arrow" aria-hidden="true">→</span>
+      </button>
+=======
       <h2>Bem-vindo de volta</h2><p>Entre com seu RA e senha para acessar sua biblioteca.</p>
       <form id="login-form">
         <div class="field"><label for="login-ra">RA</label><input id="login-ra" name="ra" inputmode="numeric" maxlength="8" placeholder="Digite seu RA" required></div>
@@ -443,6 +515,7 @@ function renderLogin() {
         <div class="form-error" id="login-error"></div>
         <button class="primary-btn wide" type="submit">Entrar na biblioteca <span>→</span></button>
       </form>
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
       <button class="secondary-btn wide" style="margin-top:14px" type="button" data-action="open-register-form">＋ Criar usuário</button>
       <div class="login-footer">TecHUB Biblioteca Escolar · protótipo local para demonstração</div>
     </div></section>
@@ -453,6 +526,13 @@ function navItem(view, icon, label, count = '') {
   return `<button class="nav-item ${ui.view === view ? 'active' : ''}" data-view="${view}"><span>${icon}</span>${label}${count ? `<span class="count">${count}</span>` : ''}</button>`;
 }
 
+<<<<<<< HEAD
+function profileThemeClass(user) {
+  return `profile-theme-${PROFILE_THEMES.includes(user?.profileTheme) ? user.profileTheme : 'blue'}`;
+}
+
+=======
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
 function renderApp(user) {
   const admin = user.role === 'ADM';
   const unread = unreadCount();
@@ -464,18 +544,31 @@ function renderApp(user) {
       ${navItem('catalog', '▤', 'Catálogo')}
       ${!admin ? navItem('reservations', '▣', 'Minhas reservas', reservationsForUser(user.id).filter(res => ['RESERVADO', 'AGUARDANDO'].includes(res.status)).length || '') : ''}
       ${!admin ? navItem('history', '◷', 'Meu histórico') : ''}
+<<<<<<< HEAD
+      ${user.role === 'ALUNO' ? navItem('profile', '☺', 'Meu perfil') : ''}
+      ${admin ? `<div class="nav-label">Administração</div>${navItem('admin-books', '▦', 'Gerenciar livros')}${navItem('admin-reservations', '▣', 'Reservas')}${navItem('admin-queues', '⇄', 'Filas de espera', db.reservations.filter(res => res.status === 'AGUARDANDO').length || '')}${navItem('admin-users', '♙', 'Usuários')}` : ''}
+      <div class="sidebar-bottom"><div class="user-mini"><span class="avatar ${admin ? 'orange' : profileThemeClass(user)}">${initials(user.name)}</span><div><strong>${esc(user.name)}</strong><span>${admin ? 'Bibliotecária · ADM' : `${user.classroom ? `${esc(user.classroom)} · ` : ''}${userRoleLabel(user.role)} · RA ${esc(user.ra)}`}</span></div></div><button class="nav-item" data-action="logout"><span>↪</span>Sair</button></div>
+    </aside>
+    <section class="content">
+      <header class="topbar"><div style="display:flex;align-items:center;gap:11px"><button class="icon-btn mobile-menu" data-action="toggle-sidebar">☰</button><div class="breadcrumb">TecHUB / <strong>${esc(viewLabel(ui.view))}</strong></div></div><div class="top-actions"><div class="notification-wrap"><button class="icon-btn notification-btn" data-action="toggle-notifications">♢${unread ? '<i class="notification-dot"></i>' : ''}</button><div class="notification-menu ${ui.notificationsOpen ? 'show' : ''}">${renderNotificationMenu()}</div></div>${user.role === 'ALUNO' ? `<button class="avatar avatar-button ${profileThemeClass(user)}" data-view="profile" aria-label="Abrir meu perfil">${initials(user.name)}</button>` : `<span class="avatar ${admin ? 'orange' : ''}">${initials(user.name)}</span>`}</div></header>
+=======
       ${admin ? `<div class="nav-label">Administração</div>${navItem('admin-books', '▦', 'Gerenciar livros')}${navItem('admin-reservations', '▣', 'Reservas')}${navItem('admin-queues', '⇄', 'Filas de espera', db.reservations.filter(res => res.status === 'AGUARDANDO').length || '')}${navItem('admin-users', '♙', 'Usuários')}` : ''}
       <div class="sidebar-bottom"><div class="user-mini"><span class="avatar ${admin ? 'orange' : ''}">${initials(user.name)}</span><div><strong>${esc(user.name)}</strong><span>${admin ? 'Bibliotecária · ADM' : `${userRoleLabel(user.role)} · RA ${esc(user.ra)}`}</span></div></div><button class="nav-item" data-action="logout"><span>↪</span>Sair</button></div>
     </aside>
     <section class="content">
       <header class="topbar"><div style="display:flex;align-items:center;gap:11px"><button class="icon-btn mobile-menu" data-action="toggle-sidebar">☰</button><div class="breadcrumb">TecHUB / <strong>${esc(viewLabel(ui.view))}</strong></div></div><div class="top-actions"><div class="notification-wrap"><button class="icon-btn notification-btn" data-action="toggle-notifications">♢${unread ? '<i class="notification-dot"></i>' : ''}</button><div class="notification-menu ${ui.notificationsOpen ? 'show' : ''}">${renderNotificationMenu()}</div></div><span class="avatar ${admin ? 'orange' : ''}">${initials(user.name)}</span></div></header>
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
       <main class="page">${renderView(user)}</main>
     </section>
   </div>`;
 }
 
 function viewLabel(view) {
+<<<<<<< HEAD
+  return ({ home: 'Início', catalog: 'Catálogo', reservations: 'Minhas reservas', history: 'Meu histórico', profile: 'Meu perfil', 'admin-books': 'Gerenciar livros', 'admin-reservations': 'Reservas', 'admin-queues': 'Filas de espera', 'admin-users': 'Usuários' }[view] || 'Início');
+=======
   return ({ home: 'Início', catalog: 'Catálogo', reservations: 'Minhas reservas', history: 'Meu histórico', 'admin-books': 'Gerenciar livros', 'admin-reservations': 'Reservas', 'admin-queues': 'Filas de espera', 'admin-users': 'Usuários' }[view] || 'Início');
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
 }
 
 function renderNotificationMenu() {
@@ -488,6 +581,10 @@ function renderView(user) {
   if (ui.view === 'catalog') return renderCatalog();
   if (ui.view === 'reservations') return renderStudentReservations(user);
   if (ui.view === 'history') return renderStudentHistory(user);
+<<<<<<< HEAD
+  if (ui.view === 'profile' && user.role === 'ALUNO') return renderStudentProfile(user);
+=======
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
   if (ui.view === 'admin-books' && user.role === 'ADM') return renderAdminBooks();
   if (ui.view === 'admin-reservations' && user.role === 'ADM') return renderAdminReservations();
   if (ui.view === 'admin-queues' && user.role === 'ADM') return renderAdminQueues();
@@ -496,12 +593,85 @@ function renderView(user) {
   return renderView(user);
 }
 
+<<<<<<< HEAD
+function readingLevelName(level) {
+  if (level >= 8) return 'Lenda da biblioteca';
+  if (level >= 6) return 'Mestre das histórias';
+  if (level >= 4) return 'Devorador de livros';
+  if (level >= 2) return 'Explorador literário';
+  return 'Leitor iniciante';
+}
+
+function readingStats(user) {
+  const all = reservationsForUser(user.id);
+  const picked = all.filter(item => ['RETIRADO', 'DEVOLVIDO'].includes(item.status));
+  const returned = picked.filter(item => item.status === 'DEVOLVIDO');
+  const readingNow = picked.filter(item => item.status === 'RETIRADO');
+  const counts = new Map();
+  picked.forEach(item => counts.set(String(item.bookId), (counts.get(String(item.bookId)) || 0) + 1));
+  const mostReadEntry = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+  const mostReadBook = mostReadEntry ? getBook(mostReadEntry[0]) : null;
+  const uniqueSubjects = new Set(picked.map(item => getBook(item.bookId)?.subject).filter(Boolean)).size;
+  const onTime = returned.filter(item => item.returnDate && item.dueDate && new Date(item.returnDate) <= new Date(item.dueDate)).length;
+  const xp = returned.length * 120 + readingNow.length * 60;
+  const level = Math.floor(xp / 300) + 1;
+  const levelXp = xp % 300;
+  const favoriteBook = user.favoriteBookId ? getBook(user.favoriteBookId) : null;
+  const badges = [
+    { icon: '✦', name: 'Primeiro capítulo', description: 'Pegou o primeiro livro', unlocked: picked.length >= 1 },
+    { icon: '⚡', name: 'Ritmo de leitura', description: 'Concluiu 5 livros', unlocked: returned.length >= 5 },
+    { icon: '♛', name: 'Devorador', description: 'Concluiu 10 livros', unlocked: returned.length >= 10 },
+    { icon: '⌁', name: 'Explorador', description: 'Leu 3 assuntos diferentes', unlocked: uniqueSubjects >= 3 },
+    { icon: '✓', name: 'No prazo', description: 'Fez 3 devoluções pontuais', unlocked: onTime >= 3 },
+    { icon: '♥', name: 'Perfil completo', description: 'Escolheu turma e favorito', unlocked: Boolean(user.classroom && favoriteBook) }
+  ];
+  return { picked, returned, readingNow, mostReadBook, mostReadCount: mostReadEntry?.[1] || 0, uniqueSubjects, onTime, xp, level, levelXp, progress: Math.round((levelXp / 300) * 100), favoriteBook, badges };
+}
+
+function renderReadingPulse(user) {
+  if (user.role !== 'ALUNO') return '';
+  const stats = readingStats(user);
+  return `<button class="reading-pulse ${profileThemeClass(user)}" data-view="profile"><span class="reading-pulse-level">Nível ${stats.level}</span><span class="reading-pulse-main"><strong>${esc(readingLevelName(stats.level))}</strong><small>${stats.levelXp} de 300 XP para o próximo nível</small><span class="xp-track"><i style="width:${stats.progress}%"></i></span></span><span class="reading-pulse-xp">${stats.xp}<small>XP total</small></span><span class="reading-pulse-arrow">→</span></button>`;
+}
+
+function renderStudentProfile(user) {
+  const stats = readingStats(user);
+  const unlocked = stats.badges.filter(item => item.unlocked).length;
+  const favorite = stats.favoriteBook;
+  const mostRead = stats.mostReadBook;
+  return `<div class="profile-page">
+    <section class="social-profile-hero ${profileThemeClass(user)}">
+      <div class="profile-pattern" aria-hidden="true">✦</div>
+      <div class="social-profile-main"><span class="social-avatar">${initials(user.name)}</span><div class="social-identity"><div class="profile-kicker">Meu perfil de leitor</div><h1>${esc(user.name)}</h1><div class="profile-tags"><span>${user.classroom ? esc(user.classroom) : 'Turma não informada'}</span><span>RA ${esc(user.ra)}</span><span>Nível ${stats.level}</span></div><p>${esc(user.bio || 'Conte um pouco sobre sua vibe literária e os tipos de história que você curte.')}</p></div><button class="profile-edit-btn" data-action="open-profile-form">✎ Editar perfil</button></div>
+      <div class="hero-xp"><div><strong>${esc(readingLevelName(stats.level))}</strong><span>${stats.levelXp} / 300 XP neste nível</span></div><div class="hero-xp-track"><i style="width:${stats.progress}%"></i></div><b>${stats.xp} XP</b></div>
+    </section>
+    <div class="profile-stat-grid">
+      <article><span class="profile-stat-icon">↗</span><div><strong>${stats.picked.length}</strong><small>livros pegos</small></div></article>
+      <article><span class="profile-stat-icon">✓</span><div><strong>${stats.returned.length}</strong><small>leituras concluídas</small></div></article>
+      <article><span class="profile-stat-icon">⌁</span><div><strong>${stats.uniqueSubjects}</strong><small>assuntos explorados</small></div></article>
+      <article><span class="profile-stat-icon">◆</span><div><strong>${unlocked}/${stats.badges.length}</strong><small>conquistas</small></div></article>
+    </div>
+    <div class="profile-content-grid">
+      <section class="profile-panel favorite-panel"><div class="profile-panel-head"><div><span class="panel-eyebrow">♥ Sua estante</span><h2>Livro favorito</h2></div>${favorite ? `<button class="profile-text-btn" data-action="open-book-detail" data-book-id="${esc(favorite.id)}">Ver livro →</button>` : ''}</div>${favorite ? `<div class="featured-profile-book"><img src="${esc(favorite.cover)}" alt="Capa de ${esc(favorite.title)}"><div><span class="book-subject-pill">${esc(favorite.subject)}</span><h3>${esc(favorite.title)}</h3><p>${esc(authorLabel(favorite.authorFirst, favorite.authorLast))}</p><small>O livro que representa seu gosto por histórias.</small></div></div>` : `<div class="profile-empty"><span>♡</span><div><strong>Sua estante ainda está vazia</strong><p>Edite o perfil e escolha um livro favorito do catálogo.</p></div></div>`}</section>
+      <section class="profile-panel"><div class="profile-panel-head"><div><span class="panel-eyebrow">◷ Retrospectiva</span><h2>Livro mais lido</h2></div></div>${mostRead ? `<div class="most-read-book"><img src="${esc(mostRead.cover)}" alt="Capa de ${esc(mostRead.title)}"><div><span class="mini-ranking">#1 no seu histórico</span><h3>${esc(mostRead.title)}</h3><p>${stats.mostReadCount} ${stats.mostReadCount === 1 ? 'retirada registrada' : 'retiradas registradas'}</p></div></div>` : `<div class="profile-empty"><span>◷</span><div><strong>A história começa agora</strong><p>Seu livro mais lido aparecerá depois da primeira retirada.</p></div></div>`}</section>
+    </div>
+    <section class="profile-panel achievements-panel"><div class="profile-panel-head"><div><span class="panel-eyebrow">✦ Desafios</span><h2>Conquistas de leitura</h2><p>Continue lendo para liberar novos selos.</p></div><span class="achievement-count">${unlocked} desbloqueadas</span></div><div class="badge-grid">${stats.badges.map(badge => `<article class="reader-badge ${badge.unlocked ? 'unlocked' : 'locked'}"><span>${badge.icon}</span><div><strong>${esc(badge.name)}</strong><small>${esc(badge.description)}</small></div>${badge.unlocked ? '<i>Conquistado</i>' : '<i>Bloqueado</i>'}</article>`).join('')}</div></section>
+    <section class="xp-guide"><span>⚡</span><div><strong>Como ganhar XP?</strong><p>Cada livro retirado vale 60 XP. Quando a devolução é concluída, ele passa a valer 120 XP. Reservas e cancelamentos não geram pontos.</p></div></section>
+  </div>`;
+}
+
+=======
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
 function renderStudentHome(user) {
   const active = reservationsForUser(user.id).filter(res => ['RESERVADO', 'AGUARDANDO', 'RETIRADO'].includes(res.status));
   const waiting = active.filter(res => res.status === 'AGUARDANDO');
   const history = reservationsForUser(user.id).filter(res => ['RETIRADO', 'DEVOLVIDO'].includes(res.status));
   return `<div class="hero"><div class="hero-content"><p class="eyebrow" style="color:#a9cbff">Olá, ${esc(user.name.split(' ')[0])}!</p><h1>Que história você quer <span>descobrir</span> hoje?</h1><p>Pesquise no acervo da biblioteca, confira a disponibilidade e reserve seu próximo livro.</p><form class="hero-search" id="hero-search"><input name="query" placeholder="Pesquise por título, autor, assunto ou editora..."><button class="primary-btn" type="submit">Pesquisar</button></form></div></div>
+<<<<<<< HEAD
+    ${renderStudentNotices(user)}${renderReadingPulse(user)}${renderPickupNotice()}
+=======
     ${renderStudentNotices(user)}${renderPickupNotice()}
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
     <div class="section-head"><h2>Livros em destaque</h2><a href="#" data-view="catalog">Ver catálogo completo →</a></div><div class="book-grid">${db.books.slice(0, 4).map(renderBookCard).join('')}</div>
     <div style="margin-top:32px" class="stat-grid"><div class="stat-card"><div class="stat-top"><span>Reservas ativas</span><span class="stat-icon">▣</span></div><div class="stat-value">${active.filter(res => ['RESERVADO', 'RETIRADO'].includes(res.status)).length}</div><div class="stat-note">livros reservados ou retirados</div></div><div class="stat-card"><div class="stat-top"><span>Na fila de espera</span><span class="stat-icon">⇄</span></div><div class="stat-value">${waiting.length}</div><div class="stat-note">aguardando sua vez</div></div><div class="stat-card"><div class="stat-top"><span>Histórico</span><span class="stat-icon">◷</span></div><div class="stat-value">${history.length}</div><div class="stat-note">empréstimos registrados</div></div><div class="stat-card"><div class="stat-top"><span>Acervo total</span><span class="stat-icon">▤</span></div><div class="stat-value">${db.books.reduce((sum, book) => sum + Number(book.total), 0)}</div><div class="stat-note">exemplares na biblioteca</div></div></div>`;
 }
@@ -605,7 +775,13 @@ function renderModal(modal) {
   if (modal.type === 'book-form') return renderBookFormModal(modal.bookId ? getBook(modal.bookId) : null);
   if (modal.type === 'user-form') return renderUserFormModal();
   if (modal.type === 'register-form') return renderRegisterFormModal();
+<<<<<<< HEAD
+  if (modal.type === 'recovery-form') return renderRecoveryModal();
   if (modal.type === 'admin-loan-form') return renderAdminLoanFormModal();
+  if (modal.type === 'profile-form') return renderProfileFormModal();
+=======
+  if (modal.type === 'admin-loan-form') return renderAdminLoanFormModal();
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
   return '';
 }
 
@@ -627,6 +803,38 @@ function renderBookFormModal(book) {
 }
 
 function renderUserFormModal() {
+<<<<<<< HEAD
+   return `<div class="modal-backdrop show" data-modal-backdrop><div class="modal" role="dialog" aria-modal="true"><div class="modal-header"><div><p class="eyebrow">Usuários</p><h2>Criar usuário</h2><p>Contas criadas pela administração são validadas pela equipe da biblioteca.</p></div><button class="icon-btn" data-action="close-modal">×</button></div><form id="user-form"><div class="modal-body"><div class="form-grid"><div class="field full"><label for="user-name">Nome completo *</label><input id="user-name" name="name" autocomplete="name" required></div><div class="field"><label for="user-ra">RA / Login (5 dígitos) *</label><input id="user-ra" name="ra" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" required></div><div class="field"><label for="user-password">RM / senha provisória *</label><input id="user-password" name="password" type="password" minlength="5" maxlength="72" autocomplete="new-password" required></div><div class="field"><label for="user-email">E-mail institucional</label><input id="user-email" name="email" type="email" autocomplete="email"></div><div class="field"><label for="user-role">Tipo de usuário</label><select id="user-role" name="role"><option value="ALUNO">Aluno</option><option value="PROFESSOR">Professor</option><option value="EXTERNO">Externo</option><option value="ADM">Bibliotecária / ADM</option></select></div></div><p class="inline-help">Aluno: @aluno.cps.sp.gov.br. Professor ou ADM: @cps.sp.gov.br. Contas externas podem ficar sem e-mail.</p></div><div class="modal-footer"><button type="button" class="ghost-btn" data-action="close-modal">Cancelar</button><button class="primary-btn" type="submit">Criar usuário</button></div></form></div></div>`;
+}
+
+function renderRegisterFormModal() {
+   return `<div class="modal-backdrop show" data-modal-backdrop><div class="modal" role="dialog" aria-modal="true"><div class="modal-header"><div><p class="eyebrow">Primeiro acesso</p><h2>Criar usuário</h2><p>Cadastre seu RA, RM/senha e e-mail institucional.</p></div><button class="icon-btn" data-action="close-modal">×</button></div><form id="register-form"><div class="modal-body"><div class="form-grid"><div class="field full"><label for="register-name">Nome completo *</label><input id="register-name" name="name" autocomplete="name" maxlength="180" required></div><div class="field"><label for="register-ra">RA (5 dígitos) *</label><input id="register-ra" name="ra" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" placeholder="Ex.: 12345" required></div><div class="field"><label for="register-email">E-mail institucional *</label><input id="register-email" name="email" type="email" autocomplete="email" maxlength="180" required></div><div class="field"><label for="register-role">Perfil *</label><select id="register-role" name="role"><option value="ALUNO">Aluno</option><option value="PROFESSOR">Professor</option></select></div><div class="field"><label for="register-password">RM / senha *</label><input id="register-password" name="password" type="password" minlength="5" maxlength="72" autocomplete="new-password" placeholder="5 a 72 caracteres" required></div><div class="field"><label for="register-password-confirm">Confirmar RM / senha *</label><input id="register-password-confirm" name="passwordConfirm" type="password" minlength="5" maxlength="72" autocomplete="new-password" required></div></div><p class="inline-help">Aluno: @aluno.cps.sp.gov.br. Professor: @cps.sp.gov.br. O código por e-mail será solicitado somente se você usar “Esqueci meu RM / senha”.</p></div><div class="modal-footer"><button type="button" class="ghost-btn" data-action="close-modal">Cancelar</button><button class="primary-btn" type="submit">Criar usuário</button></div></form></div></div>`;
+}
+
+function renderRecoveryModal() {
+  const modal = ui.modal || {};
+  if (modal.step === 'verify') {
+    return `<div class="modal-backdrop show" data-modal-backdrop><div class="modal" role="dialog" aria-modal="true"><div class="modal-header"><div><p class="eyebrow">Recuperar acesso</p><h2>Digite o código</h2><p>Se os dados estiverem corretos, enviamos um código para ${esc(modal.maskedEmail || 'o e-mail informado')}.</p></div><button class="icon-btn" data-action="close-modal">×</button></div><form id="recovery-verify-form"><div class="modal-body"><div class="field"><label for="recovery-code">Código de 6 dígitos *</label><input id="recovery-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required autofocus></div><p class="inline-help">Por segurança, a mensagem é a mesma mesmo quando a conta não existe.</p></div><div class="modal-footer"><button type="button" class="ghost-btn" data-action="close-modal">Cancelar</button><button class="primary-btn" type="submit">Validar código</button></div></form></div></div>`;
+  }
+  if (modal.step === 'choice') {
+    return `<div class="modal-backdrop show" data-modal-backdrop><div class="modal" role="dialog" aria-modal="true"><div class="modal-header"><div><p class="eyebrow">Código confirmado</p><h2>Acesso autorizado</h2><p>Continue para entrar. Seu RM/senha permanecerá exatamente igual.</p></div><button class="icon-btn" data-action="close-modal">×</button></div><div class="modal-body"><button class="primary-btn wide" type="button" data-action="recovery-login">Entrar na biblioteca</button></div></div></div>`;
+  }
+  return `<div class="modal-backdrop show" data-modal-backdrop><div class="modal" role="dialog" aria-modal="true"><div class="modal-header"><div><p class="eyebrow">Recuperar acesso</p><h2>Esqueci meu RM / senha</h2><p>Informe o RA e o e-mail institucional cadastrado.</p></div><button class="icon-btn" data-action="close-modal">×</button></div><form id="recovery-request-form"><div class="modal-body"><div class="form-grid"><div class="field"><label for="recovery-ra">RA *</label><input id="recovery-ra" name="ra" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" required></div><div class="field"><label for="recovery-email">E-mail institucional *</label><input id="recovery-email" name="email" type="email" autocomplete="email" maxlength="180" required></div></div></div><div class="modal-footer"><button type="button" class="ghost-btn" data-action="close-modal">Cancelar</button><button class="primary-btn" type="submit">Enviar código</button></div></form></div></div>`;
+}
+
+function renderAdminLoanFormModal() {
+  return `<div class="modal-backdrop show" data-modal-backdrop><div class="modal" role="dialog" aria-modal="true"><div class="modal-header"><div><p class="eyebrow">Atendimento administrativo</p><h2>Registrar livro por usuário</h2><p>Informe o RA de uma conta já cadastrada e ativa.</p></div><button class="icon-btn" data-action="close-modal">×</button></div><form id="admin-loan-form"><div class="modal-body"><div class="form-grid"><div class="field full"><label for="loan-book">Livro *</label><select id="loan-book" name="bookId" required><option value="">Selecione um livro</option>${db.books.slice().sort((a, b) => a.title.localeCompare(b.title)).map(book => `<option value="${esc(book.id)}">${esc(book.title)} — ${esc(book.registrationNumber || 'sem tombo')}</option>`).join('')}</select></div><div class="field full"><label for="loan-ra">RA do usuário *</label><input id="loan-ra" name="ra" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" required></div></div><p class="inline-help">A equipe nunca deve pedir ou digitar a senha do usuário. Cadastros novos precisam ser concluídos antes desta operação.</p></div><div class="modal-footer"><button type="button" class="ghost-btn" data-action="close-modal">Cancelar</button><button class="primary-btn" type="submit">Registrar retirada</button></div></form></div></div>`;
+}
+
+function renderProfileFormModal() {
+  const user = currentUser();
+  if (!user || user.role !== 'ALUNO') return '';
+  const books = db.books.slice().sort((a, b) => a.title.localeCompare(b.title));
+  const themes = [
+    ['blue', 'Azul'], ['violet', 'Violeta'], ['orange', 'Laranja'], ['green', 'Verde'], ['rose', 'Rosa'], ['cyan', 'Ciano']
+  ];
+  return `<div class="modal-backdrop show" data-modal-backdrop><div class="modal" role="dialog" aria-modal="true" aria-labelledby="profile-form-title"><div class="modal-header"><div><p class="eyebrow">Personalize seu espaço</p><h2 id="profile-form-title">Editar perfil de leitor</h2><p>Mostre sua turma e um pouco do seu gosto literário.</p></div><button class="icon-btn" data-action="close-modal" aria-label="Fechar">×</button></div><form id="profile-form"><div class="modal-body"><div class="form-grid"><div class="field"><label for="profile-classroom">Sua turma *</label><select id="profile-classroom" name="classroom" required><option value="">Selecione a turma</option>${CLASSROOMS.map(room => `<option value="${room}" ${user.classroom === room ? 'selected' : ''}>${room}</option>`).join('')}</select></div><div class="field"><label for="profile-favorite">Livro favorito</label><select id="profile-favorite" name="favoriteBookId"><option value="">Ainda não escolhi</option>${books.map(book => `<option value="${esc(book.id)}" ${String(user.favoriteBookId) === String(book.id) ? 'selected' : ''}>${esc(book.title)}</option>`).join('')}</select></div><div class="field full"><label for="profile-bio">Minha vibe literária</label><textarea id="profile-bio" name="bio" maxlength="240" placeholder="Ex.: Curto fantasia, mistério e histórias que viram assunto no intervalo...">${esc(user.bio || '')}</textarea><p class="inline-help">Até 240 caracteres. Não coloque telefone, endereço ou outras informações pessoais.</p></div><fieldset class="theme-field full"><legend>Tema do perfil</legend><div class="theme-options">${themes.map(([value, label]) => `<label class="theme-choice profile-theme-${value}"><input type="radio" name="profileTheme" value="${value}" ${user.profileTheme === value ? 'checked' : ''}><span aria-hidden="true"></span><b>${label}</b></label>`).join('')}</div></fieldset></div></div><div class="modal-footer"><button type="button" class="ghost-btn" data-action="close-modal">Cancelar</button><button class="primary-btn" type="submit">Salvar meu perfil</button></div></form></div></div>`;
+=======
    return `<div class="modal-backdrop show" data-modal-backdrop><div class="modal" role="dialog" aria-modal="true"><div class="modal-header"><div><p class="eyebrow">Usuários</p><h2>Criar usuário</h2><p>Aluno, professor e externo possuem as mesmas permissões de empréstimo.</p></div><button class="icon-btn" data-action="close-modal">×</button></div><form id="user-form"><div class="modal-body"><div class="form-grid"><div class="field full"><label for="user-name">Nome completo *</label><input id="user-name" name="name" required></div><div class="field"><label for="user-ra">RA / Login (5 dígitos) *</label><input id="user-ra" name="ra" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" required></div><div class="field"><label for="user-password">RG / Senha *</label><input id="user-password" name="password" type="password" minlength="8" maxlength="128" required></div><div class="field"><label for="user-email">E-mail</label><input id="user-email" name="email" type="email"></div><div class="field"><label for="user-role">Tipo de usuário</label><select id="user-role" name="role"><option value="ALUNO">Aluno</option><option value="PROFESSOR">Professor</option><option value="EXTERNO">Externo</option><option value="ADM">Bibliotecária / ADM</option></select></div></div></div><div class="modal-footer"><button type="button" class="ghost-btn" data-action="close-modal">Cancelar</button><button class="primary-btn" type="submit">Criar usuário</button></div></form></div></div>`;
 }
 
@@ -636,6 +844,7 @@ function renderRegisterFormModal() {
 
 function renderAdminLoanFormModal() {
   return `<div class="modal-backdrop show" data-modal-backdrop><div class="modal" role="dialog" aria-modal="true"><div class="modal-header"><div><p class="eyebrow">Atendimento administrativo</p><h2>Registrar livro por usuário</h2><p>Informe os dados do aluno, professor ou externo que está retirando o livro.</p></div><button class="icon-btn" data-action="close-modal">×</button></div><form id="admin-loan-form"><div class="modal-body"><div class="form-grid"><div class="field full"><label for="loan-book">Livro *</label><select id="loan-book" name="bookId" required><option value="">Selecione um livro</option>${db.books.slice().sort((a, b) => a.title.localeCompare(b.title)).map(book => `<option value="${esc(book.id)}">${esc(book.title)} — ${esc(book.registrationNumber || 'sem tombo')}</option>`).join('')}</select></div><div class="field full"><label for="loan-name">Nome completo *</label><input id="loan-name" name="name" required></div><div class="field"><label for="loan-ra">RA *</label><input id="loan-ra" name="ra" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" required></div><div class="field"><label for="loan-rg">RG *</label><input id="loan-rg" name="rg" type="password" required></div></div><p class="inline-help">Se o RA já existir, o RG será conferido. Se ainda não existir, o usuário será criado como aluno.</p></div><div class="modal-footer"><button type="button" class="ghost-btn" data-action="close-modal">Cancelar</button><button class="primary-btn" type="submit">Registrar retirada</button></div></form></div></div>`;
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
 }
 
 function bindFocusEnhancements() {
@@ -660,11 +869,32 @@ function bindModalForms() {
     event.preventDefault();
     await handleRegisterForm(registerForm);
   });
+<<<<<<< HEAD
+  const recoveryRequestForm = $('#recovery-request-form');
+  if (recoveryRequestForm) recoveryRequestForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    await handleRecoveryRequest(recoveryRequestForm);
+  });
+  const recoveryVerifyForm = $('#recovery-verify-form');
+  if (recoveryVerifyForm) recoveryVerifyForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    await handleRecoveryVerify(recoveryVerifyForm);
+  });
+=======
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
   const adminLoanForm = $('#admin-loan-form');
   if (adminLoanForm) adminLoanForm.addEventListener('submit', async event => {
     event.preventDefault();
     await handleAdminLoanForm(adminLoanForm);
   });
+<<<<<<< HEAD
+  const profileForm = $('#profile-form');
+  if (profileForm) profileForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    await handleProfileForm(profileForm);
+  });
+=======
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
 }
 
 async function handleLogin(form) {
@@ -691,6 +921,10 @@ async function handleLogin(form) {
       remoteAvailable = true;
       let serverUser = db.users.find(item => item.ra === ra && item.active);
       if (!serverUser) { serverUser = { id: `mysql-user-${result.user?.id || Date.now()}`, name: result.user?.name || ra, ra, role: result.user?.role || 'ALUNO', email: result.user?.email || '', active: true, passwordHash: '' }; db.users.push(serverUser); }
+<<<<<<< HEAD
+      mergeServerUser(serverUser, result.user);
+=======
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
       sessionStorage.setItem(SESSION_KEY, serverUser.id); lastLocalSnapshot = JSON.stringify(db); localStorage.setItem(STORAGE_KEY, lastLocalSnapshot); ui.view = 'home'; ui.notificationsOpen = false; render(); toast(`Olá, ${serverUser.name.split(' ')[0]}!`); return;
     } catch (requestError) {
       console.error('TecHUB login MySQL:', requestError);
@@ -815,6 +1049,19 @@ async function deleteBook(bookId) {
 }
 
 async function handleUserForm(form) {
+<<<<<<< HEAD
+  const data = new FormData(form); const ra = String(data.get('ra')).replace(/\D/g, ''); const password = String(data.get('password'));
+  if (!/^\d{5}$/.test(ra)) { toast('O RA deve ter exatamente 5 dígitos.', 'error'); return; }
+  if (password.length < 5 || password.length > 72) { toast('Use um RM/senha com 5 a 72 caracteres.', 'error'); return; }
+  if (db.users.some(user => user.ra === ra)) { toast('Já existe um usuário com este RA.', 'error'); return; }
+  const name = String(data.get('name')).trim();
+  const role = ['ALUNO', 'PROFESSOR', 'EXTERNO', 'ADM'].includes(String(data.get('role'))) ? String(data.get('role')) : 'ALUNO';
+  const email = String(data.get('email')).trim().toLowerCase();
+  if (name.length < 3) { toast('Informe o nome completo do usuário.', 'error'); return; }
+  if (role !== 'EXTERNO' && !institutionalEmailIsValid(email, role === 'ALUNO' ? 'ALUNO' : 'PROFESSOR')) {
+    toast(role === 'ALUNO' ? 'Use um e-mail @aluno.cps.sp.gov.br.' : 'Use um e-mail @cps.sp.gov.br.', 'error'); return;
+  }
+=======
   const data = new FormData(form); const ra = String(data.get('ra')).replace(/\D/g, ''); const password = String(data.get('password')).trim();
   if (!/^\d{5}$/.test(ra)) { toast('O RA deve ter exatamente 5 dígitos.', 'error'); return; }
   if (password.length < 8 || password.length > 128) { toast('Use uma senha com 8 a 128 caracteres.', 'error'); return; }
@@ -823,6 +1070,7 @@ async function handleUserForm(form) {
   const role = ['ALUNO', 'PROFESSOR', 'EXTERNO', 'ADM'].includes(String(data.get('role'))) ? String(data.get('role')) : 'ALUNO';
   const email = String(data.get('email')).trim();
   if (name.length < 3) { toast('Informe o nome completo do usuário.', 'error'); return; }
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
   if (IS_HTTP_BACKEND) {
     try {
       const response = await fetch(`${API_STATE_URL}?action=admin_user_create`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}) }, body: JSON.stringify({ name, ra, password, role, email }) });
@@ -847,6 +1095,139 @@ async function handleRegisterForm(form) {
   const data = new FormData(form);
   const name = String(data.get('name')).trim();
   const ra = String(data.get('ra')).replace(/\D/g, '');
+<<<<<<< HEAD
+  const password = String(data.get('password'));
+  const passwordConfirm = String(data.get('passwordConfirm'));
+  const role = String(data.get('role')) === 'PROFESSOR' ? 'PROFESSOR' : 'ALUNO';
+  const email = String(data.get('email')).trim().toLowerCase();
+  if (name.length < 3) { toast('Informe o nome completo do usuário.', 'error'); return; }
+  if (!/^\d{5}$/.test(ra)) { toast('O RA deve ter exatamente 5 dígitos.', 'error'); return; }
+  if (password.length < 5 || password.length > 72) { toast('Use um RM/senha com 5 a 72 caracteres.', 'error'); return; }
+  if (password !== passwordConfirm) { toast('A confirmação da senha não confere.', 'error'); return; }
+  if (!institutionalEmailIsValid(email, role)) {
+    toast(role === 'PROFESSOR' ? 'Professores devem usar @cps.sp.gov.br.' : 'Alunos devem usar @aluno.cps.sp.gov.br.', 'error'); return;
+  }
+  if (db.users.some(user => user.ra === ra)) { toast('Já existe um usuário com este RA.', 'error'); return; }
+  if (!IS_HTTP_BACKEND) { toast('A verificação por e-mail exige que o site seja aberto pelo Apache.', 'error'); return; }
+
+  const submit = form.querySelector('button[type="submit"]');
+  if (submit) submit.disabled = true;
+  try {
+    const response = await fetch(`${API_STATE_URL}?action=register`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}) }, body: JSON.stringify({ name, ra, password, role, email }) });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) { toast(result.error || 'Não foi possível criar o usuário.', 'error'); return; }
+    closeModal();
+    toast('Usuário criado. Entre com seu RA e RM/senha.');
+  } catch {
+    toast('O servidor não respondeu. Tente novamente.', 'error');
+  } finally {
+    if (submit && submit.isConnected) submit.disabled = false;
+  }
+}
+
+async function handleRecoveryRequest(form) {
+  const data = new FormData(form);
+  const ra = String(data.get('ra') || '').replace(/\D/g, '');
+  const email = String(data.get('email') || '').trim().toLowerCase();
+  if (!/^\d{5}$/.test(ra) || !email.includes('@')) { toast('Informe RA e e-mail válidos.', 'error'); return; }
+  const submit = form.querySelector('button[type="submit"]');
+  if (submit) submit.disabled = true;
+  try {
+    const response = await fetch(`${API_STATE_URL}?action=password_recovery_request`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}) }, body: JSON.stringify({ ra, email }) });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) { toast(result.error || 'Não foi possível iniciar a recuperação.', 'error'); return; }
+    ui.modal = { type: 'recovery-form', step: 'verify', recoveryId: result.recoveryId, maskedEmail: result.maskedEmail };
+    render();
+    toast('Se os dados estiverem corretos, o código chegará por e-mail.');
+  } catch { toast('O servidor não respondeu. Tente novamente.', 'error'); }
+  finally { if (submit && submit.isConnected) submit.disabled = false; }
+}
+
+async function handleRecoveryVerify(form) {
+  const code = String(new FormData(form).get('code') || '').replace(/\D/g, '');
+  const recoveryId = String(ui.modal?.recoveryId || '');
+  if (!/^\d{6}$/.test(code)) { toast('Digite o código de 6 dígitos.', 'error'); return; }
+  const submit = form.querySelector('button[type="submit"]');
+  if (submit) submit.disabled = true;
+  try {
+    const response = await fetch(`${API_STATE_URL}?action=password_recovery_verify`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}) }, body: JSON.stringify({ recoveryId, code }) });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) { toast(result.error || 'Código inválido ou expirado.', 'error'); return; }
+    ui.modal = { type: 'recovery-form', step: 'choice', recoveryId, recoveryToken: result.recoveryToken };
+    render();
+  } catch { toast('O servidor não respondeu. Tente novamente.', 'error'); }
+  finally { if (submit && submit.isConnected) submit.disabled = false; }
+}
+
+async function finishRecoveryAuthentication(result) {
+  if (typeof result.csrfToken === 'string') csrfToken = result.csrfToken;
+  const response = await fetch(`${API_STATE_URL}?action=state`, { credentials: 'include', cache: 'no-store' });
+  const stateResult = await response.json().catch(() => ({}));
+  if (!response.ok || !stateResult.db) throw new Error('Estado indisponível após autenticação.');
+  db = normalizeDatabase(stateResult.db);
+  let serverUser = db.users.find(item => item.ra === result.user?.ra && item.active);
+  if (!serverUser) {
+    serverUser = { id: `mysql-user-${result.user?.id || Date.now()}`, name: result.user?.name || result.user?.nome || result.user?.ra, ra: result.user?.ra, role: result.user?.role || result.user?.tipo || 'ALUNO', email: result.user?.email || '', active: true, passwordHash: '' };
+    db.users.push(serverUser);
+  }
+  mergeServerUser(serverUser, result.user);
+  sessionStorage.setItem(SESSION_KEY, serverUser.id);
+  lastLocalSnapshot = JSON.stringify(db);
+  localStorage.setItem(STORAGE_KEY, lastLocalSnapshot);
+  ui.modal = null;
+  ui.view = 'home';
+  render();
+}
+
+async function handleRecoveryLogin() {
+  const recoveryId = String(ui.modal?.recoveryId || '');
+  const recoveryToken = String(ui.modal?.recoveryToken || '');
+  try {
+    const response = await fetch(`${API_STATE_URL}?action=password_recovery_login`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}) }, body: JSON.stringify({ recoveryId, recoveryToken }) });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) { toast(result.error || 'A autorização expirou.', 'error'); return; }
+    await finishRecoveryAuthentication(result);
+    toast('Acesso confirmado. Seu RM/senha foi mantido.');
+  } catch { toast('Não foi possível concluir o login. Tente novamente.', 'error'); }
+}
+
+async function handleProfileForm(form) {
+  const user = currentUser();
+  if (!user || user.role !== 'ALUNO') return;
+  const data = new FormData(form);
+  const classroom = String(data.get('classroom') || '');
+  const bio = String(data.get('bio') || '').trim();
+  const favoriteBookId = String(data.get('favoriteBookId') || '');
+  const profileTheme = String(data.get('profileTheme') || 'blue');
+  if (!CLASSROOMS.includes(classroom)) { toast('Selecione uma das turmas disponíveis.', 'error'); return; }
+  if (bio.length > 240) { toast('A descrição deve ter no máximo 240 caracteres.', 'error'); return; }
+  if (favoriteBookId && !getBook(favoriteBookId)) { toast('O livro favorito selecionado não está mais disponível.', 'error'); return; }
+  if (!PROFILE_THEMES.includes(profileTheme)) { toast('Escolha um tema de perfil válido.', 'error'); return; }
+  const profile = { classroom, bio, favoriteBookId: favoriteBookId || null, profileTheme };
+  const submit = form.querySelector('button[type="submit"]');
+  if (submit) submit.disabled = true;
+  try {
+    if (IS_HTTP_BACKEND) {
+      const response = await fetch(`${API_STATE_URL}?action=profile_update`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}) }, body: JSON.stringify(profile) });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { toast(result.error || 'Não foi possível salvar o perfil.', 'error'); return; }
+      mergeServerUser(user, result.user);
+    } else {
+      mergeServerUser(user, profile);
+      await saveDatabase();
+    }
+    lastLocalSnapshot = JSON.stringify(db);
+    localStorage.setItem(STORAGE_KEY, lastLocalSnapshot);
+    ui.modal = null;
+    ui.view = 'profile';
+    render();
+    toast('Perfil atualizado. Ficou a sua cara!');
+  } catch {
+    toast('O servidor não respondeu. Tente novamente.', 'error');
+  } finally {
+    if (submit && submit.isConnected) submit.disabled = false;
+  }
+=======
   const rg = String(data.get('rg')).trim();
   const rgConfirm = String(data.get('rgConfirm')).trim();
   if (name.length < 3) { toast('Informe o nome completo do usuário.', 'error'); return; }
@@ -872,11 +1253,20 @@ async function handleRegisterForm(form) {
   }
   closeModal();
   toast('Usuário criado com sucesso. Agora você já pode entrar com seu RA e RG.');
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
 }
 
 async function handleAdminLoanForm(form) {
   const data = new FormData(form);
   const bookId = String(data.get('bookId') || '');
+<<<<<<< HEAD
+  const ra = String(data.get('ra') || '').replace(/\D/g, '');
+  const book = getBook(bookId);
+  if (!book || !/^\d{5}$/.test(ra)) { toast('Informe o livro e um RA com 5 dígitos.', 'error'); return; }
+  const user = db.users.find(item => item.ra === ra);
+  if (!user) { toast('Usuário não encontrado. Conclua o cadastro antes da retirada.', 'error'); return; }
+  if (!user.active) { toast('Este usuário está bloqueado.', 'error'); return; }
+=======
   const name = String(data.get('name') || '').trim();
   const ra = String(data.get('ra') || '').replace(/\D/g, '');
   const rg = String(data.get('rg') || '').trim();
@@ -907,6 +1297,7 @@ async function handleAdminLoanForm(form) {
     }
     db.users.push(user);
   }
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
   const available = availableCopies(book);
   const now = todayISO();
   db.reservations.push({ id: `res-${Date.now()}`, userId: user.id, bookId, status: available > 0 ? 'RETIRADO' : 'AGUARDANDO', reservedAt: now, pickupDate: available > 0 ? now : undefined, dueDate: available > 0 ? addDaysISO(14) : undefined });
@@ -1016,7 +1407,14 @@ document.addEventListener('click', event => {
   if (type === 'admin-book-page') { ui.adminBookPage = Number(action.dataset.page) || 1; render(); return; }
   if (type === 'open-user-form') { ui.modal = { type: 'user-form' }; render(); return; }
   if (type === 'open-register-form') { ui.modal = { type: 'register-form' }; render(); return; }
+<<<<<<< HEAD
+  if (type === 'open-recovery-form') { ui.modal = { type: 'recovery-form', step: 'request' }; render(); return; }
+  if (type === 'recovery-login') { handleRecoveryLogin(); return; }
   if (type === 'open-admin-loan-form') { ui.modal = { type: 'admin-loan-form' }; render(); return; }
+  if (type === 'open-profile-form') { ui.modal = { type: 'profile-form' }; render(); return; }
+=======
+  if (type === 'open-admin-loan-form') { ui.modal = { type: 'admin-loan-form' }; render(); return; }
+>>>>>>> 2dcf7cf6d9a7829db7318c53fc282689e0329a11
   if (type === 'toggle-user') { toggleUser(action.dataset.userId); }
   if (type === 'delete-user') { deleteUser(action.dataset.userId); }
 });

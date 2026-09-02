@@ -1,0 +1,5 @@
+php/config.php
+.env
+*.log
+*.bak
+.DS_Store
