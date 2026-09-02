@@ -1,0 +1,11 @@
+Options -Indexes
+
+<FilesMatch "^(auth_helpers\.php|config(?:\.example)?\.php|conexao\.php|mailer\.php|README\.md|importar_banco_atual\.php|migrar_seguranca\.php|seguranca\.php)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
