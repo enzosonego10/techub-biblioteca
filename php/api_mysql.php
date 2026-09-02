@@ -142,7 +142,7 @@ function verificationRateLimit(string $verificationId): void {
 
 function recoveryRequestRateLimit(string $email): void {
     $ip = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
-    fixedWindowRateLimit('recovery-ip|' . $ip, 5, 15 * 60, true);
+    fixedWindowRateLimit('recovery-ip|' . $ip, 5, 5 * 60, true);
 }
 
 function stateIdentifier(mixed $value, string $field): int|string {
