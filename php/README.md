@@ -21,6 +21,7 @@ Estes arquivos são a base do backend real da TecHUB Biblioteca.
 - `POST api_mysql.php?action=password_recovery_request`
 - `POST api_mysql.php?action=password_recovery_verify`
 - `POST api_mysql.php?action=password_recovery_login`
+- `POST api_mysql.php?action=profile_update` (ALUNO; atualiza somente os campos permitidos do próprio perfil)
 - `POST api_mysql.php?action=admin_user_create` (ADM)
 - `POST api_mysql.php?action=admin_user_toggle` (ADM)
 - `POST api_mysql.php?action=admin_user_delete` (ADM; desativação preservando o histórico no MySQL)

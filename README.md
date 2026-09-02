@@ -27,6 +27,8 @@ location.reload();
 - Login por perfil, com sessão PHP protegida e autorização server-side.
 - Recuperação por código institucional com login autorizado e preservação integral do RM/senha atual.
 - Área do aluno com reservas, fila de espera, notificações e histórico.
+- Perfil de leitor para alunos com turma, bio, tema visual e livro favorito.
+- Gamificação calculada pelo histórico real: XP, níveis, progresso, retrospectiva e conquistas.
 - Reserva de exemplar disponível e entrada automática na fila quando o livro está esgotado.
 - Controle de exemplares baseado em reservas e empréstimos ativos.
 - Painel ADM com métricas, livros, reservas, filas e usuários.
@@ -81,6 +83,7 @@ O SMTP fica em `php/config.php` ou nas variáveis `TECHUB_MAIL_*` e `TECHUB_SMTP
 - Validação server-side de usuários, livros, reservas, notificações, capas e tamanho do corpo da requisição.
 - Limitação temporária de login por IP e conta, além de limites no envio e confirmação de códigos.
 - Usuários comuns só podem cancelar as próprias reservas e marcar as próprias notificações como lidas; ações administrativas exigem perfil `ADM`.
+- Alunos podem alterar somente os campos públicos do próprio perfil; turma, tema, bio e livro favorito são validados novamente pelo servidor.
 - Cabeçalhos CSP, COOP, CORP, Permissions-Policy, proteção contra MIME sniffing e HSTS quando HTTPS está ativo.
 - Erros internos não retornam detalhes do banco para o navegador.
 - O diretório do banco, o código legado e scripts de importação ficam bloqueados para acesso web.

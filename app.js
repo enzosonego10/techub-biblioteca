@@ -415,7 +415,7 @@ function renderLogin() {
         <div class="form-error" id="login-error"></div>
         <button class="primary-btn wide" type="submit">Entrar na biblioteca <span>→</span></button>
       </form>
-      <button class="recovery-btn wide" type="button" data-action="open-recovery-form">
+      <button class="recovery-btn" type="button" data-action="open-recovery-form">
         <span class="recovery-btn-icon" aria-hidden="true">?</span>
         <span class="recovery-btn-copy"><strong>Esqueci meu RM / senha</strong><small>Receber um código no e-mail institucional</small></span>
         <span class="recovery-btn-arrow" aria-hidden="true">→</span>

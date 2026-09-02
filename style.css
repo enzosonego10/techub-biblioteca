@@ -70,44 +70,42 @@ a { color: inherit; text-decoration: none; }
 .secondary-btn { background: var(--blue-soft); color: var(--blue); }
 .secondary-btn:hover { background: #dbe9ff; }
 .recovery-btn {
-  margin-top: 14px;
-  border: 1px solid #dce6f5;
-  border-radius: 12px;
-  background: linear-gradient(180deg, #fbfdff, #f3f7fd);
-  color: var(--ink);
-  padding: 11px 13px;
+  width: max-content;
+  max-width: 100%;
+  margin: 9px auto 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--blue);
+  padding: 6px 9px;
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 7px;
   text-align: left;
   cursor: pointer;
-  transition: border-color .18s, background .18s, box-shadow .18s, transform .18s;
+  transition: background .18s, color .18s;
 }
 .recovery-btn:hover {
-  border-color: #afc9ef;
-  background: #f7faff;
-  box-shadow: 0 8px 22px rgba(28, 75, 138, .1);
-  transform: translateY(-1px);
+  background: var(--blue-soft);
+  color: #1d62c8;
 }
 .recovery-btn:focus-visible { outline: 3px solid rgba(39,116,232,.22); outline-offset: 2px; }
 .recovery-btn-icon {
-  width: 32px;
-  height: 32px;
-  flex: 0 0 32px;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
   display: grid;
   place-items: center;
-  border-radius: 10px;
-  background: white;
-  color: var(--blue);
+  border-radius: 7px;
+  background: var(--blue-soft);
+  color: currentColor;
   font-family: Manrope, sans-serif;
   font-weight: 800;
-  box-shadow: 0 2px 8px rgba(28, 75, 138, .1);
+  font-size: 11px;
 }
 .recovery-btn-copy { min-width: 0; display: grid; gap: 2px; }
-.recovery-btn-copy strong { color: #24446d; font-size: 13px; line-height: 1.2; }
-.recovery-btn-copy small { color: var(--muted); font-size: 11px; line-height: 1.3; }
-.recovery-btn-arrow { margin-left: auto; color: var(--blue); font-size: 17px; transition: transform .18s; }
-.recovery-btn:hover .recovery-btn-arrow { transform: translateX(3px); }
+.recovery-btn-copy strong { color: currentColor; font-size: 12px; line-height: 1.2; }
+.recovery-btn-copy small, .recovery-btn-arrow { display: none; }
 .danger-btn { background: var(--red-soft); color: var(--red); }
 .ghost-btn { background: transparent; color: var(--muted); }
 .ghost-btn:hover { background: #f3f5f8; color: var(--ink); }
