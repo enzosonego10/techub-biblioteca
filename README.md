@@ -71,6 +71,8 @@ O site usa `php/api_mysql.php` quando é aberto pelo Apache no XAMPP. Ele possui
 
 Para uma instalação nova, copie `php/config.example.php` para `php/config.php`, configure MySQL e SMTP, e importe `banco/biblioteca.sql`. Em um banco já existente, execute `C:\xampp\php\php.exe php\migrar_seguranca.php`. O arquivo `banco/Banco de dados Atual do Site.txt` contém dados legados e não deve ser enviado para o servidor público.
 
+Para remover contas legadas de aluno/professor que não usam o domínio institucional correto, gere primeiro um backup, confira a simulação com `C:\xampp\php\php.exe php\limpar_emails_nao_institucionais.php` e somente então execute novamente com `--apply`. A limpeza remove também os vínculos dessas contas e libera seus RAs para um novo cadastro.
+
 O SMTP fica em `php/config.php` ou nas variáveis `TECHUB_MAIL_*` e `TECHUB_SMTP_*`. Em produção, use `TECHUB_APP_ENV=production`, `TECHUB_MAIL_TRANSPORT=smtp`, TLS, remetente do domínio autorizado e credenciais exclusivas do aplicativo. Sem SMTP configurado, a recuperação por e-mail não consegue ser concluída; a falha fica registrada no log sem revelar se uma conta existe.
 
 ## Segurança aplicada

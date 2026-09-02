@@ -1,6 +1,6 @@
 Options -Indexes
 
-<FilesMatch "^(auth_helpers\.php|config(?:\.example)?\.php|conexao\.php|mailer\.php|README\.md|importar_banco_atual\.php|migrar_seguranca\.php|seguranca\.php)$">
+<FilesMatch "^(auth_helpers\.php|config(?:\.example)?\.php|conexao\.php|mailer\.php|README\.md|importar_banco_atual\.php|limpar_emails_nao_institucionais\.php|migrar_seguranca\.php|seguranca\.php)$">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>

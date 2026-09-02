@@ -10,6 +10,8 @@ Estes arquivos são a base do backend real da TecHUB Biblioteca.
 4. Se necessário, importe o estado legado com `C:\xampp\php\php.exe importar_banco_atual.php` somente em ambiente controlado.
 5. Teste `http://localhost/techub-biblioteca/php/api_mysql.php?action=session`.
 
+O script CLI `limpar_emails_nao_institucionais.php` identifica contas legadas de aluno/professor com domínio incorreto. Ele apenas simula por padrão; depois de gerar um backup, use a opção `--apply` para remover as contas e liberar os respectivos RAs.
+
 ## Endpoints principais
 
 - `POST api_mysql.php?action=login`

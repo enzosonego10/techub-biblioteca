@@ -33,7 +33,8 @@ const ui = {
   userQuery: '',
   modal: null,
   notificationsOpen: false,
-  sidebarOpen: false
+  sidebarOpen: false,
+  profileSavedAt: 0
 };
 
 let db = null;
@@ -45,6 +46,7 @@ let remoteWriteQueue = Promise.resolve();
 let remoteWritesPending = 0;
 let remoteSaveErrorShown = false;
 let csrfToken = '';
+let profileSaveInProgress = false;
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -281,7 +283,9 @@ function saveDatabase() {
 }
 
 async function refreshDatabaseFromServer() {
-  if (!IS_HTTP_BACKEND || syncInProgress || remoteWritesPending > 0) return;
+  // Não reconstrói formulários enquanto o usuário está digitando ou salvando.
+  // Isso evita que a sincronização periódica apague alterações ainda não enviadas.
+  if (!IS_HTTP_BACKEND || syncInProgress || remoteWritesPending > 0 || profileSaveInProgress || ui.modal) return;
   syncInProgress = true;
   try {
     const response = await fetch(`${API_STATE_URL}?action=state`, { credentials: 'include', cache: 'no-store' });
@@ -289,15 +293,18 @@ async function refreshDatabaseFromServer() {
     const remote = await response.json();
     if (!remote.db) return;
     remoteAvailable = true;
-    const incoming = JSON.stringify(remote.db);
-    if (incoming === lastLocalSnapshot || incoming === JSON.stringify(db)) return;
+    const previous = JSON.stringify(db);
     db = normalizeDatabase(remote.db);
     removeDemoData();
-    lastLocalSnapshot = JSON.stringify(db);
+    const incoming = JSON.stringify(db);
+    if (incoming === lastLocalSnapshot || incoming === previous) return;
+    lastLocalSnapshot = incoming;
     localStorage.setItem(STORAGE_KEY, lastLocalSnapshot);
     if (!currentUser()) sessionStorage.removeItem(SESSION_KEY);
     render();
-    toast('Painel atualizado com uma nova movimentação.', 'success');
+    if (ui.view !== 'profile') {
+      toast('Painel atualizado com uma nova movimentação.', 'success');
+    }
   } catch {
     // A próxima leitura automática tentará novamente sem interromper o uso do site.
   } finally {
@@ -527,7 +534,7 @@ function renderStudentProfile(user) {
   return `<div class="profile-page">
     <section class="social-profile-hero ${profileThemeClass(user)}">
       <div class="profile-pattern" aria-hidden="true">✦</div>
-      <div class="social-profile-main"><span class="social-avatar">${initials(user.name)}</span><div class="social-identity"><div class="profile-kicker">Meu perfil de leitor</div><h1>${esc(user.name)}</h1><div class="profile-tags"><span>${user.classroom ? esc(user.classroom) : 'Turma não informada'}</span><span>RA ${esc(user.ra)}</span><span>Nível ${stats.level}</span></div><p>${esc(user.bio || 'Conte um pouco sobre sua vibe literária e os tipos de história que você curte.')}</p></div><button class="profile-edit-btn" data-action="open-profile-form">✎ Editar perfil</button></div>
+      <div class="social-profile-main"><span class="social-avatar">${initials(user.name)}</span><div class="social-identity"><div class="profile-kicker">Meu perfil de leitor</div><h1>${esc(user.name)}</h1><div class="profile-tags"><span>${user.classroom ? esc(user.classroom) : 'Turma não informada'}</span><span>RA ${esc(user.ra)}</span><span>Nível ${stats.level}</span></div><p>${esc(user.bio || 'Conte um pouco sobre sua vibe literária e os tipos de história que você curte.')}</p></div><div class="profile-actions">${ui.profileSavedAt ? '<span class="profile-save-confirm">✓ Alterações salvas</span>' : ''}<button class="profile-edit-btn" data-action="open-profile-form">✎ Editar perfil</button></div></div>
       <div class="hero-xp"><div><strong>${esc(readingLevelName(stats.level))}</strong><span>${stats.levelXp} / 300 XP neste nível</span></div><div class="hero-xp-track"><i style="width:${stats.progress}%"></i></div><b>${stats.xp} XP</b></div>
     </section>
     <div class="profile-stat-grid">
@@ -1036,6 +1043,7 @@ async function handleRecoveryLogin() {
 async function handleProfileForm(form) {
   const user = currentUser();
   if (!user || user.role !== 'ALUNO') return;
+  const userRa = user.ra;
   const data = new FormData(form);
   const classroom = String(data.get('classroom') || '');
   const bio = String(data.get('bio') || '').trim();
@@ -1048,12 +1056,20 @@ async function handleProfileForm(form) {
   const profile = { classroom, bio, favoriteBookId: favoriteBookId || null, profileTheme };
   const submit = form.querySelector('button[type="submit"]');
   if (submit) submit.disabled = true;
+  profileSaveInProgress = true;
   try {
     if (IS_HTTP_BACKEND) {
       const response = await fetch(`${API_STATE_URL}?action=profile_update`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}) }, body: JSON.stringify(profile) });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) { toast(result.error || 'Não foi possível salvar o perfil.', 'error'); return; }
-      mergeServerUser(user, result.user);
+      const stateResponse = await fetch(`${API_STATE_URL}?action=state`, { credentials: 'include', cache: 'no-store' });
+      const stateResult = await stateResponse.json().catch(() => ({}));
+      if (!stateResponse.ok || !stateResult.db) throw new Error('O servidor salvou o perfil, mas não confirmou o estado atualizado.');
+      db = normalizeDatabase(stateResult.db);
+      const savedUser = db.users.find(item => item.ra === userRa && item.active);
+      if (!savedUser) throw new Error('O perfil salvo não foi encontrado no estado atualizado.');
+      mergeServerUser(savedUser, result.user);
+      sessionStorage.setItem(SESSION_KEY, savedUser.id);
     } else {
       mergeServerUser(user, profile);
       await saveDatabase();
@@ -1062,11 +1078,13 @@ async function handleProfileForm(form) {
     localStorage.setItem(STORAGE_KEY, lastLocalSnapshot);
     ui.modal = null;
     ui.view = 'profile';
+    ui.profileSavedAt = Date.now();
     render();
-    toast('Perfil atualizado. Ficou a sua cara!');
+    toast('Alterações salvas no seu perfil.');
   } catch {
-    toast('O servidor não respondeu. Tente novamente.', 'error');
+    toast('Não foi possível confirmar as alterações. Tente novamente.', 'error');
   } finally {
+    profileSaveInProgress = false;
     if (submit && submit.isConnected) submit.disabled = false;
   }
 }
@@ -1192,7 +1210,7 @@ document.addEventListener('click', event => {
   if (type === 'open-recovery-form') { ui.modal = { type: 'recovery-form', step: 'request' }; render(); return; }
   if (type === 'recovery-login') { handleRecoveryLogin(); return; }
   if (type === 'open-admin-loan-form') { ui.modal = { type: 'admin-loan-form' }; render(); return; }
-  if (type === 'open-profile-form') { ui.modal = { type: 'profile-form' }; render(); return; }
+  if (type === 'open-profile-form') { ui.profileSavedAt = 0; ui.modal = { type: 'profile-form' }; render(); return; }
   if (type === 'toggle-user') { toggleUser(action.dataset.userId); }
   if (type === 'delete-user') { deleteUser(action.dataset.userId); }
 });
