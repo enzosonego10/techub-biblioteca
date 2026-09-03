@@ -428,7 +428,7 @@ function renderLogin() {
         <span class="recovery-btn-arrow" aria-hidden="true">→</span>
       </button>
       <button class="secondary-btn wide" style="margin-top:14px" type="button" data-action="open-register-form">＋ Criar usuário</button>
-      <div class="login-footer">TecHUB Biblioteca Escolar · protótipo local para demonstração</div>
+      <div class="login-footer">TecHUB Biblioteca Escolar · sistema de biblioteca escolar online</div>
     </div></section>
   </div>`;
 }
