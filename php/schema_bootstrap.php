@@ -386,9 +386,27 @@ function techubEnsureHaide(PDO $pdo): void
     if ($id) {
         $pdo->prepare("UPDATE usuarios SET ra = '53573', senha_hash = ?, tipo = 'ADM', ativo = 1 WHERE id = ?")
             ->execute([$hash, (int)$id]);
-        return;
+    } else {
+        $pdo->prepare("INSERT INTO usuarios (nome, ra, senha_hash, email, cpf, tipo, ativo) VALUES (?, '53573', ?, ?, ?, 'ADM', 1)")
+            ->execute(['Haidê Augusta Rosa', $hash, 'haide.rosa@etec.sp.gov.br', '999.999.999-99']);
     }
 
-    $pdo->prepare("INSERT INTO usuarios (nome, ra, senha_hash, email, cpf, tipo, ativo) VALUES (?, '53573', ?, ?, ?, 'ADM', 1)")
-        ->execute(['Haidê Augusta Rosa', $hash, 'haide.rosa@etec.sp.gov.br', '999.999.999-99']);
+    // O estado compatível exibido pelo front-end também precisa acompanhar a
+    // migração do identificador, sem remover o CPF/RG já armazenado.
+    $stateRow = $pdo->query('SELECT data_json FROM app_state WHERE id = 1')->fetch();
+    if (!$stateRow) return;
+    $state = json_decode((string)$stateRow['data_json'], true);
+    if (!is_array($state) || !is_array($state['users'] ?? null)) return;
+    foreach ($state['users'] as &$stateUser) {
+        if (!is_array($stateUser)) continue;
+        $name = strtolower((string)($stateUser['name'] ?? ''));
+        if ((string)($stateUser['ra'] ?? '') === '99999' || (string)($stateUser['ra'] ?? '') === '53573' || str_contains($name, 'haid')) {
+            $stateUser['ra'] = '53573';
+            $stateUser['role'] = 'ADM';
+            $stateUser['active'] = true;
+        }
+    }
+    unset($stateUser);
+    $pdo->prepare('UPDATE app_state SET data_json = ?, atualizado_em = CURRENT_TIMESTAMP WHERE id = 1')
+        ->execute([json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)]);
 }
