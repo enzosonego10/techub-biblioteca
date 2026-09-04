@@ -57,12 +57,36 @@ function requireMutationProtection(): void {
     if ($origin === '') return;
     $originParts = parse_url($origin);
     $originScheme = strtolower((string)($originParts['scheme'] ?? ''));
-    $requestHost = (string)($_SERVER['HTTP_HOST'] ?? '');
-    $originHost = isset($originParts['host']) ? (string)$originParts['host'] : '';
-    $originPort = isset($originParts['port']) ? ':' . (int)$originParts['port'] : '';
-    $hostWithoutPort = preg_replace('/:\d+$/', '', $requestHost) ?: $requestHost;
+    $originHost = isset($originParts['host']) ? strtolower((string)$originParts['host']) : '';
+    $originPort = isset($originParts['port']) ? (int)$originParts['port'] : null;
+
+    // A Vercel function can receive the request internally over HTTP even
+    // when the browser reached the public deployment over HTTPS. Prefer the
+    // standard proxy headers when they are present, while still checking the
+    // host against the request host and any proxy-preserved host.
     $requestScheme = (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off') ? 'https' : 'http';
-    if ($originHost === '' || !hash_equals($requestScheme, $originScheme) || strcasecmp($originHost, $hostWithoutPort) !== 0 || ($originPort !== '' && !str_ends_with($requestHost, $originPort))) {
+    $forwardedProto = strtolower(trim(explode(',', (string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''), 2)[0]));
+    if (in_array($forwardedProto, ['http', 'https'], true)) $requestScheme = $forwardedProto;
+
+    $hostHeaders = [
+        (string)($_SERVER['HTTP_HOST'] ?? ''),
+        (string)($_SERVER['HTTP_X_FORWARDED_HOST'] ?? ''),
+        (string)($_SERVER['HTTP_X_ORIGINAL_HOST'] ?? ''),
+    ];
+    $hostMatch = false;
+    foreach ($hostHeaders as $hostHeader) {
+        $candidate = trim(explode(',', $hostHeader, 2)[0]);
+        if ($candidate === '') continue;
+        $candidateParts = parse_url('http://' . $candidate);
+        $candidateHost = strtolower((string)($candidateParts['host'] ?? preg_replace('/:\d+$/', '', $candidate)));
+        $candidatePort = isset($candidateParts['port']) ? (int)$candidateParts['port'] : null;
+        if ($originHost !== '' && $originHost === $candidateHost && ($originPort === null || $candidatePort === null || $originPort === $candidatePort)) {
+            $hostMatch = true;
+            break;
+        }
+    }
+
+    if ($originHost === '' || !hash_equals($requestScheme, $originScheme) || !$hostMatch) {
         answer(['error' => 'Origem da requisição não permitida.'], 403);
     }
 }
