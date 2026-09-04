@@ -169,6 +169,10 @@ SQL
 
         if ($usersCount === 0 && $state !== []) {
             techubSeedLegacyState($pdo, $state);
+        } else {
+            // Se o branch já tinha dados de uma tentativa anterior, aplique a
+            // mesma política de e-mails sem tocar na Haide.
+            techubPurgeNonInstitutionalUsers($pdo);
         }
 
         // Compatibilidade com o cadastro antigo da bibliotecária: migra o RA
@@ -217,6 +221,19 @@ function techubLegacyCover(mixed $cover): array
 function techubSeedLegacyState(PDO $pdo, array $state): void
 {
     $normalized = $state;
+    $keptIds = [];
+    $normalized['users'] = array_values(array_filter($normalized['users'] ?? [], static function (mixed $user) use (&$keptIds): bool {
+        if (!is_array($user)) return false;
+        $email = strtolower(trim((string)($user['email'] ?? '')));
+        $isHaide = (string)($user['ra'] ?? '') === '99999'
+            || (string)($user['ra'] ?? '') === '53573'
+            || str_contains(strtolower((string)($user['name'] ?? '')), 'haid');
+        $allowed = $isHaide || str_ends_with($email, '@aluno.cps.sp.gov.br') || str_ends_with($email, '@cps.sp.gov.br');
+        if ($allowed) $keptIds[(string)($user['id'] ?? '')] = true;
+        return $allowed;
+    }));
+    $normalized['reservations'] = array_values(array_filter($normalized['reservations'] ?? [], static fn(mixed $item): bool => is_array($item) && isset($keptIds[(string)($item['userId'] ?? '')])));
+    $normalized['notifications'] = array_values(array_filter($normalized['notifications'] ?? [], static fn(mixed $item): bool => is_array($item) && isset($keptIds[(string)($item['userId'] ?? '')])));
     foreach (($normalized['users'] ?? []) as &$user) {
         if (is_array($user) && (string)($user['ra'] ?? '') === '99999') {
             $user['ra'] = '53573';
@@ -263,6 +280,10 @@ function techubSeedLegacyState(PDO $pdo, array $state): void
         $tombo = trim((string)($book['registrationNumber'] ?? $book['code'] ?? ''));
         if ($tombo === '') continue;
         [$mime, $blob, $url] = techubLegacyCover($book['cover'] ?? null);
+        // A capa em data URI é mantida no app_state original, mas não é
+        // gravada como BYTEA durante o bootstrap para evitar que binários
+        // inválidos interrompam a criação do banco em runtimes serverless.
+        $blob = null;
         $findBook->execute([$tombo]);
         $existing = $findBook->fetchColumn();
         if ($existing) {
@@ -325,4 +346,16 @@ function techubSeedLegacyState(PDO $pdo, array $state): void
     $schedule = is_array($normalized['librarySchedule'] ?? null) ? $normalized['librarySchedule'] : [];
     $updateSchedule = $pdo->prepare('UPDATE biblioteca_horarios SET disponivel = ? WHERE nome = ?');
     foreach (['segunda', 'terca', 'quarta', 'quinta', 'sexta'] as $day) $updateSchedule->execute([!empty($schedule[$day]) ? 1 : 0, $day]);
+}
+
+function techubPurgeNonInstitutionalUsers(PDO $pdo): void
+{
+    $ids = $pdo->query("SELECT id FROM usuarios WHERE ra <> '53573' AND (email IS NULL OR (LOWER(email) NOT LIKE '%@aluno.cps.sp.gov.br' AND LOWER(email) NOT LIKE '%@cps.sp.gov.br'))")->fetchAll(PDO::FETCH_COLUMN);
+    if (!$ids) return;
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    foreach (['notificacoes', 'historico', 'reservas', 'recuperacoes_senha'] as $table) {
+        $pdo->prepare("DELETE FROM {$table} WHERE usuario_id IN ({$placeholders})")->execute(array_map('intval', $ids));
+    }
+    $pdo->prepare("DELETE FROM email_verificacoes WHERE ra IN (SELECT ra FROM usuarios WHERE id IN ({$placeholders}))")->execute(array_map('intval', $ids));
+    $pdo->prepare("DELETE FROM usuarios WHERE id IN ({$placeholders})")->execute(array_map('intval', $ids));
 }
