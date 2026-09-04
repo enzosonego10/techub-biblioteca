@@ -380,15 +380,21 @@ function techubPurgeNonInstitutionalUsers(PDO $pdo): void
 
 function techubEnsureHaide(PDO $pdo): void
 {
-    $find = $pdo->query("SELECT id FROM usuarios WHERE ra = '53573' OR (ra = '99999' AND tipo = 'ADM') ORDER BY CASE WHEN ra = '53573' THEN 0 ELSE 1 END LIMIT 1");
-    $id = $find ? $find->fetchColumn() : false;
-    $hash = password_hash('Haide0803', PASSWORD_DEFAULT);
+    $find = $pdo->query("SELECT id,ra,tipo,ativo,senha_hash FROM usuarios WHERE ra = '53573' OR (ra = '99999' AND tipo = 'ADM') ORDER BY CASE WHEN ra = '53573' THEN 0 ELSE 1 END LIMIT 1");
+    $haide = $find ? $find->fetch(PDO::FETCH_ASSOC) : false;
+    $id = is_array($haide) ? ($haide['id'] ?? false) : false;
     if ($id) {
-        $pdo->prepare("UPDATE usuarios SET ra = '53573', senha_hash = ?, tipo = 'ADM', ativo = 1 WHERE id = ?")
-            ->execute([$hash, (int)$id]);
+        $needsUpdate = (string)($haide['ra'] ?? '') !== '53573'
+            || (string)($haide['tipo'] ?? '') !== 'ADM'
+            || (int)($haide['ativo'] ?? 0) !== 1
+            || !password_verify('Haide0803', (string)($haide['senha_hash'] ?? ''));
+        if ($needsUpdate) {
+            $pdo->prepare("UPDATE usuarios SET ra = '53573', senha_hash = ?, tipo = 'ADM', ativo = 1 WHERE id = ?")
+                ->execute([password_hash('Haide0803', PASSWORD_DEFAULT), (int)$id]);
+        }
     } else {
         $pdo->prepare("INSERT INTO usuarios (nome, ra, senha_hash, email, cpf, tipo, ativo) VALUES (?, '53573', ?, ?, ?, 'ADM', 1)")
-            ->execute(['Haidê Augusta Rosa', $hash, 'haide.rosa@etec.sp.gov.br', '999.999.999-99']);
+            ->execute(['Haidê Augusta Rosa', password_hash('Haide0803', PASSWORD_DEFAULT), 'haide.rosa@etec.sp.gov.br', '999.999.999-99']);
     }
 
     // O estado compatível exibido pelo front-end também precisa acompanhar a
@@ -397,16 +403,20 @@ function techubEnsureHaide(PDO $pdo): void
     if (!$stateRow) return;
     $state = json_decode((string)$stateRow['data_json'], true);
     if (!is_array($state) || !is_array($state['users'] ?? null)) return;
+    $stateChanged = false;
     foreach ($state['users'] as &$stateUser) {
         if (!is_array($stateUser)) continue;
         $name = strtolower((string)($stateUser['name'] ?? ''));
         if ((string)($stateUser['ra'] ?? '') === '99999' || (string)($stateUser['ra'] ?? '') === '53573' || str_contains($name, 'haid')) {
+            if ((string)($stateUser['ra'] ?? '') !== '53573' || ($stateUser['role'] ?? '') !== 'ADM' || empty($stateUser['active'])) $stateChanged = true;
             $stateUser['ra'] = '53573';
             $stateUser['role'] = 'ADM';
             $stateUser['active'] = true;
         }
     }
     unset($stateUser);
-    $pdo->prepare('UPDATE app_state SET data_json = ?, atualizado_em = CURRENT_TIMESTAMP WHERE id = 1')
-        ->execute([json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)]);
+    if ($stateChanged) {
+        $pdo->prepare('UPDATE app_state SET data_json = ?, atualizado_em = CURRENT_TIMESTAMP WHERE id = 1')
+            ->execute([json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)]);
+    }
 }
