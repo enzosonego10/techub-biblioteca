@@ -1,6 +1,6 @@
 /* TecHUB Biblioteca Escolar
    Protótipo funcional local: os dados ficam no localStorage para facilitar testes.
-   Na versão de produção, substitua as funções de persistência por PHP/MySQL.
+   Em produção, a persistência usa PHP com PostgreSQL no Neon.
 */
 
 const STORAGE_KEY = 'techub-biblioteca-db-v1';
@@ -209,7 +209,7 @@ async function loadDatabase() {
         publicBooks = Array.isArray(catalog.books) ? catalog.books.map(normalizeBook) : [];
       }
     } catch (error) {
-      console.error('TecHUB catálogo MySQL:', error);
+      console.error('TecHUB catálogo Neon:', error);
     }
     try {
       const sessionResponse = await fetch(`${API_STATE_URL}?action=session`, { credentials: 'include', cache: 'no-store' });
@@ -219,12 +219,12 @@ async function loadDatabase() {
         csrfToken = typeof sessionResult.csrfToken === 'string' ? sessionResult.csrfToken : '';
       }
     } catch (error) {
-      console.error('TecHUB sessão MySQL:', error);
+      console.error('TecHUB sessão Neon:', error);
     }
     try {
       const response = await fetch(`${API_STATE_URL}?action=state`, { credentials: 'include', cache: 'no-store' });
       if (!response.ok) {
-        if (response.status !== 401) console.error(`TecHUB estado MySQL: HTTP ${response.status}`);
+        if (response.status !== 401) console.error(`TecHUB estado Neon: HTTP ${response.status}`);
         throw new Error(`HTTP ${response.status}`);
       }
       const remote = await response.json();
@@ -773,7 +773,7 @@ async function handleLogin(form) {
       }
       const response = await fetch(`${API_STATE_URL}?action=login`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}) }, body: JSON.stringify({ ra, password }) });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) { error.textContent = result.error || 'Não foi possível entrar no banco MySQL.'; return; }
+      if (!response.ok) { error.textContent = result.error || 'Não foi possível entrar no sistema.'; return; }
       if (typeof result.csrfToken === 'string') csrfToken = result.csrfToken;
       const stateResponse = await fetch(`${API_STATE_URL}?action=state`, { credentials: 'include', cache: 'no-store' });
       const stateResult = await stateResponse.json().catch(() => ({}));
@@ -788,8 +788,8 @@ async function handleLogin(form) {
       mergeServerUser(serverUser, result.user);
       sessionStorage.setItem(SESSION_KEY, serverUser.id); lastLocalSnapshot = JSON.stringify(db); localStorage.setItem(STORAGE_KEY, lastLocalSnapshot); ui.view = 'home'; ui.notificationsOpen = false; render(); toast(`Olá, ${serverUser.name.split(' ')[0]}!`); return;
     } catch (requestError) {
-      console.error('TecHUB login MySQL:', requestError);
-      error.textContent = 'O servidor MySQL não respondeu. Verifique o XAMPP.';
+      console.error('TecHUB login Neon:', requestError);
+      error.textContent = 'O servidor não respondeu. Verifique o Apache e a conexão com o Neon.';
       return;
     }
   }
@@ -929,7 +929,7 @@ async function handleUserForm(form) {
       db.users.push({ id: result.stateUserId || `mysql-user-${Date.now()}`, name, ra, role, email, active: true, passwordHash: '' });
       if (!(await saveDatabase())) { toast('Usuário criado, mas não foi possível atualizar a tela. Recarregue a página.', 'error'); return; }
       closeModal(); toast('Usuário cadastrado com senha protegida.'); return;
-    } catch { toast('O servidor MySQL não respondeu. Verifique o XAMPP.', 'error'); return; }
+    } catch { toast('O servidor não respondeu. Verifique o Apache e a conexão com o Neon.', 'error'); return; }
   }
   const beforeChange = JSON.stringify(db);
   db.users.push({ id: `user-${Date.now()}`, name, ra, role, email, active: true, passwordHash: await hashPassword(password) });
@@ -1114,7 +1114,7 @@ async function toggleUser(userId) {
       const response = await fetch(`${API_STATE_URL}?action=admin_user_toggle`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}) }, body: JSON.stringify({ ra: user.ra, active: nextActive }) });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) { toast(result.error || 'Não foi possível alterar o status do usuário.', 'error'); return; }
-    } catch { toast('O servidor MySQL não respondeu. Verifique o XAMPP.', 'error'); return; }
+    } catch { toast('O servidor não respondeu. Verifique o Apache e a conexão com o Neon.', 'error'); return; }
   }
   user.active = nextActive;
   await saveDatabase(); render(); toast(user.active ? 'Usuário reativado.' : 'Usuário bloqueado.');
@@ -1131,7 +1131,7 @@ async function deleteUser(userId) {
       const response = await fetch(`${API_STATE_URL}?action=admin_user_delete`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}) }, body: JSON.stringify({ ra: user.ra }) });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) { toast(result.error || 'Não foi possível excluir o usuário.', 'error'); return; }
-    } catch { toast('O servidor MySQL não respondeu. Verifique o XAMPP.', 'error'); return; }
+    } catch { toast('O servidor não respondeu. Verifique o Apache e a conexão com o Neon.', 'error'); return; }
   }
   db.users = db.users.filter(item => item.id !== userId);
   db.reservations = db.reservations.filter(res => res.userId !== userId);
@@ -1217,7 +1217,7 @@ document.addEventListener('click', event => {
 
 (async function boot() {
   // Mostra a tela imediatamente usando o cache local. Assim uma falha ou
-  // demora do MySQL não deixa o #app vazio enquanto o servidor responde.
+  // demora da conexão com o Neon não deixa o #app vazio enquanto o servidor responde.
   try { db = normalizeDatabase(JSON.parse(localStorage.getItem(STORAGE_KEY)) || seedDB()); } catch { db = seedDB(); }
   render();
   await loadDatabase();

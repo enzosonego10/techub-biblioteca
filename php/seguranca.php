@@ -14,12 +14,31 @@ $cookiePath = ($applicationPath === '' || $applicationPath === '.') ? '/' : $app
 ini_set('session.use_strict_mode', '1');
 ini_set('session.use_only_cookies', '1');
 ini_set('session.use_trans_sid', '0');
-ini_set('session.sid_length', '48');
-ini_set('session.sid_bits_per_character', '6');
+// Estas diretivas foram descontinuadas no PHP 8.4 e geram avisos no runtime
+// atual da Vercel. Versões anteriores ainda recebem os valores reforçados.
+if (PHP_VERSION_ID < 80400) {
+    ini_set('session.sid_length', '48');
+    ini_set('session.sid_bits_per_character', '6');
+}
 ini_set('session.cookie_httponly', '1');
 ini_set('session.cookie_secure', $isHttps ? '1' : '0');
 ini_set('session.cookie_samesite', 'Lax');
 ini_set('session.gc_maxlifetime', (string)(8 * 60 * 60));
+
+// Na Vercel, cada função pode executar em uma instância diferente. Quando há
+// DATABASE_URL, a sessão fica no PostgreSQL/Neon em vez do disco temporário.
+$databaseUrl = trim((string)(getenv('DATABASE_URL') ?: getenv('POSTGRES_URL') ?: getenv('NEON_DATABASE_URL')));
+if ($databaseUrl !== '') {
+    try {
+        require_once __DIR__ . '/database.php';
+        require_once __DIR__ . '/session_store.php';
+        $sessionPdo = postgresPdo(['database_url' => $databaseUrl]);
+        session_set_save_handler(new PostgresSessionHandler($sessionPdo), true);
+        $GLOBALS['techub_shared_pdo'] = $sessionPdo;
+    } catch (Throwable $sessionError) {
+        error_log('TecHUB session database error: ' . $sessionError->getMessage());
+    }
+}
 
 session_name('TECHUBSESSID');
 session_set_cookie_params([

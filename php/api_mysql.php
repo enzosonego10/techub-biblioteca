@@ -95,6 +95,41 @@ function safeCover(mixed $value): ?string {
 }
 
 function fixedWindowRateLimit(string $bucket, int $limit, int $window, bool $increment = false, bool $reset = false): void {
+    $database = $GLOBALS['techub_shared_pdo'] ?? ($GLOBALS['pdo'] ?? null);
+    if ($database instanceof PDO) {
+        try {
+            $hash = hash('sha256', $bucket);
+            $now = time();
+            $database->beginTransaction();
+            $select = $database->prepare('SELECT iniciado_em, tentativas FROM rate_limits WHERE bucket_hash = :hash FOR UPDATE');
+            $select->execute(['hash' => $hash]);
+            $state = $select->fetch();
+            if (!is_array($state)) {
+                $state = ['iniciado_em' => $now, 'tentativas' => 0];
+                $insert = $database->prepare('INSERT INTO rate_limits (bucket_hash, iniciado_em, tentativas) VALUES (:hash, :inicio, 0)');
+                $insert->execute(['hash' => $hash, 'inicio' => $now]);
+            }
+            if ($reset || (int)$state['iniciado_em'] + $window <= $now) {
+                $state = ['iniciado_em' => $now, 'tentativas' => 0];
+            }
+            if ((int)$state['tentativas'] >= $limit) {
+                $retryAfter = max(1, ((int)$state['iniciado_em'] + $window) - $now);
+                $database->commit();
+                header('Retry-After: ' . $retryAfter);
+                answer(['error' => 'Muitas tentativas. Aguarde alguns minutos e tente novamente.'], 429);
+            }
+            if ($increment) $state['tentativas']++;
+            $update = $database->prepare('UPDATE rate_limits SET iniciado_em = :inicio, tentativas = :tentativas WHERE bucket_hash = :hash');
+            $update->execute(['inicio' => $state['iniciado_em'], 'tentativas' => $state['tentativas'], 'hash' => $hash]);
+            $database->commit();
+            return;
+        } catch (Throwable $rateError) {
+            if ($database->inTransaction()) $database->rollBack();
+            error_log('TecHUB database rate-limit error: ' . $rateError->getMessage());
+        }
+    }
+
+    // Fallback para Apache/local quando não existe conexão PostgreSQL.
     $path = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'techub-rate-' . hash('sha256', $bucket) . '.json';
     $handle = @fopen($path, 'c+');
     if (!$handle) return; // Não bloqueia o sistema se o diretório temporário estiver indisponível.
@@ -299,7 +334,7 @@ function appendStateUser(PDO $pdo, int $userId, string $name, string $ra, string
     $state['users'][] = ['id' => 'mysql-user-' . $userId, 'name' => $name, 'ra' => $ra, 'role' => $role, 'email' => $email, 'active' => true];
     validateStateCollections($state);
     $json = json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-    $save = $pdo->prepare('INSERT INTO app_state (id,data_json) VALUES (1,?) ON DUPLICATE KEY UPDATE data_json=VALUES(data_json)');
+    $save = $pdo->prepare('INSERT INTO app_state (id,data_json) VALUES (1,?) ON CONFLICT (id) DO UPDATE SET data_json=EXCLUDED.data_json');
     $save->execute([$json]);
 }
 
@@ -330,6 +365,10 @@ function passwordMatches(string $password, string $hash): bool {
     if ($password === '' || $hash === '') return false;
     return password_verify($password, $hash)
         || (strlen($hash) === 64 && hash_equals(strtolower($hash), hash('sha256', $password)));
+}
+
+function isUniqueViolation(Throwable $error): bool {
+    return $error instanceof PDOException && in_array((string)$error->getCode(), ['23000', '23505'], true);
 }
 
 function sanitizeState(array $state, array $currentUser): array {
@@ -528,15 +567,15 @@ try {
             $exists = $pdo->prepare('SELECT id FROM usuarios WHERE ra=? OR LOWER(email)=? LIMIT 1');
             $exists->execute([$ra, $email]);
             if ($exists->fetchColumn()) { $pdo->rollBack(); answer(['error' => 'Não foi possível cadastrar com esse RA ou e-mail.'], 409); }
-            $insert = $pdo->prepare('INSERT INTO usuarios (nome,ra,senha_hash,email,email_verificado_em,tipo,ativo) VALUES (?,?,?,?,NULL,?,1)');
+            $insert = $pdo->prepare('INSERT INTO usuarios (nome,ra,senha_hash,email,email_verificado_em,tipo,ativo) VALUES (?,?,?,?,NULL,?,1) RETURNING id');
             $insert->execute([$name, $ra, strongPasswordHash($password), $email, $role]);
-            $userId = (int)$pdo->lastInsertId();
+            $userId = (int)$insert->fetchColumn();
             appendStateUser($pdo, $userId, $name, $ra, $role, $email);
             $pdo->commit();
             answer(['success' => true]);
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
-            if ($error instanceof PDOException && $error->getCode() === '23000') answer(['error' => 'Não foi possível cadastrar com esse RA ou e-mail.'], 409);
+            if (isUniqueViolation($error)) answer(['error' => 'Não foi possível cadastrar com esse RA ou e-mail.'], 409);
             throw $error;
         }
     }
@@ -675,15 +714,15 @@ try {
                 : $pdo->prepare('SELECT id FROM usuarios WHERE ra=? OR LOWER(email)=? LIMIT 1');
             $exists->execute($email === '' ? [$ra] : [$ra, $email]);
             if ($exists->fetchColumn()) { $pdo->rollBack(); answer(['error' => 'Já existe um usuário com este RA ou e-mail.'], 409); }
-            $insert = $pdo->prepare('INSERT INTO usuarios (nome,ra,senha_hash,email,email_verificado_em,tipo,ativo) VALUES (?,?,?,?,NOW(),?,1)');
+            $insert = $pdo->prepare('INSERT INTO usuarios (nome,ra,senha_hash,email,email_verificado_em,tipo,ativo) VALUES (?,?,?,?,CURRENT_TIMESTAMP,?,1) RETURNING id');
             $insert->execute([$name, $ra, strongPasswordHash($password), $email !== '' ? $email : null, $role]);
-            $newId = (int)$pdo->lastInsertId();
+            $newId = (int)$insert->fetchColumn();
             appendStateUser($pdo, $newId, $name, $ra, $role, $email);
             $pdo->commit();
             answer(['success' => true, 'stateUserId' => 'mysql-user-' . $newId]);
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
-            if ($error instanceof PDOException && $error->getCode() === '23000') answer(['error' => 'Já existe um usuário com este RA ou e-mail.'], 409);
+            if (isUniqueViolation($error)) answer(['error' => 'Já existe um usuário com este RA ou e-mail.'], 409);
             throw $error;
         }
     }
@@ -720,7 +759,7 @@ try {
                 }
                 unset($stateUser);
                 validateStateCollections($state);
-                $save = $pdo->prepare('INSERT INTO app_state (id,data_json) VALUES (1,?) ON DUPLICATE KEY UPDATE data_json=VALUES(data_json)');
+                $save = $pdo->prepare('INSERT INTO app_state (id,data_json) VALUES (1,?) ON CONFLICT (id) DO UPDATE SET data_json=EXCLUDED.data_json');
                 $save->execute([json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)]);
             }
             $pdo->commit();
@@ -761,7 +800,7 @@ try {
                     $state['notifications'] = array_values(array_filter($state['notifications'] ?? [], fn(array $item): bool => (string)($item['userId'] ?? '') !== $stateUserId));
                 }
                 validateStateCollections($state);
-                $save = $pdo->prepare('INSERT INTO app_state (id,data_json) VALUES (1,?) ON DUPLICATE KEY UPDATE data_json=VALUES(data_json)');
+                $save = $pdo->prepare('INSERT INTO app_state (id,data_json) VALUES (1,?) ON CONFLICT (id) DO UPDATE SET data_json=EXCLUDED.data_json');
                 $save->execute([json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)]);
             }
             $pdo->commit();
@@ -830,7 +869,7 @@ try {
                 syncKnownUsers($pdo, $requested['users'], $currentUser);
             }
 
-            $stmt = $pdo->prepare('INSERT INTO app_state (id,data_json) VALUES (1,?) ON DUPLICATE KEY UPDATE data_json=VALUES(data_json)');
+            $stmt = $pdo->prepare('INSERT INTO app_state (id,data_json) VALUES (1,?) ON CONFLICT (id) DO UPDATE SET data_json=EXCLUDED.data_json');
             $stmt->execute([json_encode($requested, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)]);
             $pdo->commit();
             answer(['success' => true]);
@@ -844,8 +883,8 @@ try {
         $limit = min(1000, max(1, (int)($_GET['limit'] ?? 100)));
         $offset = max(0, (int)($_GET['offset'] ?? 0));
         // LIMIT/OFFSET já foram convertidos para inteiros e limitados acima.
-        // Interpolá-los evita o crash observado no MariaDB/XAMPP ao preparar
-        // esta consulta com placeholders nativos.
+        // Os valores são inteiros validados; a interpolação mantém a consulta
+        // compatível entre versões do driver PDO_PGSQL.
         $sql = sprintf('SELECT id,titulo,autor_nome,autor_sobrenome,editora,assunto,numero_tombo,isbn,ano_publicacao,paginas,descricao,quantidade_exemplares,capa_url,capa_blob FROM livros ORDER BY titulo LIMIT %d OFFSET %d', $limit, $offset);
         $stmt = $pdo->query($sql);
         $books = [];

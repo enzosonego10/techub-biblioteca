@@ -10,9 +10,9 @@ require __DIR__ . '/conexao.php';
 
 $apply = in_array('--apply', $argv ?? [], true);
 $invalidCondition = "
-    (tipo='ALUNO' AND (email IS NULL OR TRIM(email)='' OR LOWER(SUBSTRING_INDEX(TRIM(email),'@',-1))<>'aluno.cps.sp.gov.br'))
+    (tipo='ALUNO' AND (email IS NULL OR TRIM(email)='' OR LOWER(SPLIT_PART(TRIM(email),'@',2))<>'aluno.cps.sp.gov.br'))
     OR
-    (tipo='PROFESSOR' AND (email IS NULL OR TRIM(email)='' OR LOWER(SUBSTRING_INDEX(TRIM(email),'@',-1))<>'cps.sp.gov.br'))
+    (tipo='PROFESSOR' AND (email IS NULL OR TRIM(email)='' OR LOWER(SPLIT_PART(TRIM(email),'@',2))<>'cps.sp.gov.br'))
 ";
 
 $preview = $pdo->query("SELECT id,ra,email,tipo FROM usuarios WHERE {$invalidCondition} ORDER BY id")->fetchAll();

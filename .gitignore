@@ -1,5 +1,11 @@
 php/config.php
 .env
+.env.*
+.vercel/
+.tools/
+.deploy/
+banco/
+tests/
 *.log
 *.bak
 .DS_Store

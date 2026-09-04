@@ -13,7 +13,7 @@ require __DIR__ . '/conexao.php';
 $defaultSource = __DIR__ . '/../banco/Banco de dados Atual do Site.txt';
 $source = $argv[1] ?? $defaultSource;
 
-function mysqlDateValue(mixed $value): ?string {
+function postgresDateValue(mixed $value): ?string {
     if (!$value) return null;
     $time = strtotime((string)$value);
     return $time ? date('Y-m-d H:i:s', $time) : null;
@@ -51,7 +51,7 @@ try {
 
     $userMap = [];
     $findUser = $pdo->prepare('SELECT id FROM usuarios WHERE ra = ?');
-    $insertUser = $pdo->prepare('INSERT INTO usuarios (nome,ra,senha_hash,email,cpf,tipo,ativo) VALUES (?,?,?,?,?,?,?)');
+    $insertUser = $pdo->prepare('INSERT INTO usuarios (nome,ra,senha_hash,email,cpf,tipo,ativo) VALUES (?,?,?,?,?,?,?) RETURNING id');
     $updateUser = $pdo->prepare('UPDATE usuarios SET nome=?, senha_hash=?, email=?, cpf=?, tipo=?, ativo=? WHERE id=?');
     foreach (($state['users'] ?? []) as $user) {
         $ra = trim((string)($user['ra'] ?? ''));
@@ -71,14 +71,14 @@ try {
             $userMap[(string)($user['id'] ?? '')] = (int)$existingId;
         } else {
             $insertUser->execute([$values[0], $ra, $values[1], $values[2], $values[3], $values[4], $values[5]]);
-            $userMap[(string)($user['id'] ?? '')] = (int)$pdo->lastInsertId();
+            $userMap[(string)($user['id'] ?? '')] = (int)$insertUser->fetchColumn();
         }
     }
 
     $bookMap = [];
     $findBook = $pdo->prepare('SELECT id FROM livros WHERE numero_tombo = ?');
-    $insertBook = $pdo->prepare('INSERT INTO livros (numero_tombo,titulo,autor_nome,autor_sobrenome,editora,assunto,isbn,ano_publicacao,paginas,descricao,capa_mime,capa_blob,capa_url,quantidade_exemplares) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
-    $updateBook = $pdo->prepare('UPDATE livros SET titulo=?, autor_nome=?, autor_sobrenome=?, editora=?, assunto=?, isbn=?, ano_publicacao=?, paginas=?, descricao=?, capa_mime=?, capa_blob=?, capa_url=?, quantidade_exemplares=? WHERE id=?');
+    $insertBook = $pdo->prepare("INSERT INTO livros (numero_tombo,titulo,autor_nome,autor_sobrenome,editora,assunto,isbn,ano_publicacao,paginas,descricao,capa_mime,capa_blob,capa_url,quantidade_exemplares) VALUES (?,?,?,?,?,?,?,?,?,?,?,DECODE(?, 'base64'),?,?) RETURNING id");
+    $updateBook = $pdo->prepare("UPDATE livros SET titulo=?, autor_nome=?, autor_sobrenome=?, editora=?, assunto=?, isbn=?, ano_publicacao=?, paginas=?, descricao=?, capa_mime=?, capa_blob=DECODE(?, 'base64'), capa_url=?, quantidade_exemplares=? WHERE id=?");
     foreach (($state['books'] ?? []) as $book) {
         $tombo = trim((string)($book['registrationNumber'] ?? $book['code'] ?? ''));
         if ($tombo === '') continue;
@@ -94,22 +94,22 @@ try {
             (int)($book['pages'] ?? 0) ?: null,
             trim((string)($book['description'] ?? '')) ?: null,
             $mime,
-            $blob,
+            $blob !== null ? base64_encode($blob) : null,
             $url,
             max(1, (int)($book['total'] ?? 1))
         ];
         $findBook->execute([$tombo]);
         $existingId = $findBook->fetchColumn();
         if ($existingId) {
-            $updateBook->execute([...$values, $existingId]);
+            $updateBook->execute([...$values, (int)$existingId]);
             $bookMap[(string)($book['id'] ?? '')] = (int)$existingId;
         } else {
             $insertBook->execute([$tombo, ...$values]);
-            $bookMap[(string)($book['id'] ?? '')] = (int)$pdo->lastInsertId();
+            $bookMap[(string)($book['id'] ?? '')] = (int)$insertBook->fetchColumn();
         }
     }
 
-    $createCopy = $pdo->prepare('INSERT IGNORE INTO exemplares (livro_id,codigo_exemplar,situacao) VALUES (?,?,?)');
+    $createCopy = $pdo->prepare('INSERT INTO exemplares (livro_id,codigo_exemplar,situacao) VALUES (?,?,?) ON CONFLICT (codigo_exemplar) DO NOTHING');
     foreach (($state['books'] ?? []) as $book) {
         $bookId = $bookMap[(string)($book['id'] ?? '')] ?? null;
         if (!$bookId) continue;
@@ -119,17 +119,17 @@ try {
         }
     }
 
-    $insertReservation = $pdo->prepare('INSERT INTO reservas (usuario_id,livro_id,status,reservado_em,retirada_em,devolucao_prevista,devolucao_em,promovido_em,cancelado_em) VALUES (?,?,?,?,?,?,?,?,?)');
+    $insertReservation = $pdo->prepare('INSERT INTO reservas (usuario_id,livro_id,status,reservado_em,retirada_em,devolucao_prevista,devolucao_em,promovido_em,cancelado_em) VALUES (?,?,?,?,?,?,?,?,?) RETURNING id');
     $insertHistory = $pdo->prepare('INSERT INTO historico (usuario_id,livro_id,reserva_id,retirada_em,devolucao_prevista,devolucao_em) VALUES (?,?,?,?,?,?)');
     foreach (($state['reservations'] ?? []) as $reservation) {
         $userId = $userMap[(string)($reservation['userId'] ?? '')] ?? null;
         $bookId = $bookMap[(string)($reservation['bookId'] ?? '')] ?? null;
         if (!$userId || !$bookId) continue;
         $status = in_array($reservation['status'] ?? '', ['RESERVADO', 'AGUARDANDO', 'RETIRADO', 'DEVOLVIDO', 'CANCELADO'], true) ? $reservation['status'] : 'RESERVADO';
-        $insertReservation->execute([$userId, $bookId, $status, mysqlDateValue($reservation['reservedAt'] ?? null) ?? date('Y-m-d H:i:s'), mysqlDateValue($reservation['pickupDate'] ?? null), mysqlDateValue($reservation['dueDate'] ?? null), mysqlDateValue($reservation['returnDate'] ?? null), mysqlDateValue($reservation['promotedAt'] ?? null), mysqlDateValue($reservation['cancelledAt'] ?? null)]);
-        $reservationId = (int)$pdo->lastInsertId();
+        $insertReservation->execute([$userId, $bookId, $status, postgresDateValue($reservation['reservedAt'] ?? null) ?? date('Y-m-d H:i:s'), postgresDateValue($reservation['pickupDate'] ?? null), postgresDateValue($reservation['dueDate'] ?? null), postgresDateValue($reservation['returnDate'] ?? null), postgresDateValue($reservation['promotedAt'] ?? null), postgresDateValue($reservation['cancelledAt'] ?? null)]);
+        $reservationId = (int)$insertReservation->fetchColumn();
         if (in_array($status, ['RETIRADO', 'DEVOLVIDO'], true)) {
-            $insertHistory->execute([$userId, $bookId, $reservationId, mysqlDateValue($reservation['pickupDate'] ?? null), mysqlDateValue($reservation['dueDate'] ?? null), mysqlDateValue($reservation['returnDate'] ?? null)]);
+            $insertHistory->execute([$userId, $bookId, $reservationId, postgresDateValue($reservation['pickupDate'] ?? null), postgresDateValue($reservation['dueDate'] ?? null), postgresDateValue($reservation['returnDate'] ?? null)]);
         }
     }
 
@@ -137,7 +137,7 @@ try {
     foreach (($state['notifications'] ?? []) as $notification) {
         $userId = $userMap[(string)($notification['userId'] ?? '')] ?? null;
         if (!$userId) continue;
-        $insertNotification->execute([$userId, $notification['title'] ?? 'Notificação', $notification['message'] ?? '', empty($notification['unread']) ? 1 : 0, mysqlDateValue($notification['date'] ?? null) ?? date('Y-m-d H:i:s')]);
+        $insertNotification->execute([$userId, $notification['title'] ?? 'Notificação', $notification['message'] ?? '', empty($notification['unread']) ? 1 : 0, postgresDateValue($notification['date'] ?? null) ?? date('Y-m-d H:i:s')]);
     }
 
     $schedule = $state['librarySchedule'] ?? array_fill_keys(['segunda', 'terca', 'quarta', 'quinta', 'sexta'], true);

@@ -1,0 +1,51 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "functions": {
+    "api/index.php": {
+      "runtime": "vercel-php@0.9.0",
+      "maxDuration": 30
+    },
+    "api/capa.php": {
+      "runtime": "vercel-php@0.9.0",
+      "maxDuration": 15
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/php/api_mysql.php",
+      "destination": "/api/index.php"
+    },
+    {
+      "source": "/php/capa.php",
+      "destination": "/api/capa.php"
+    }
+  ],
+  "routes": [
+    {
+      "src": "/php/api_mysql\\.php(?:/.*)?",
+      "dest": "/api/index.php"
+    },
+    {
+      "src": "/php/capa\\.php(?:/.*)?",
+      "dest": "/api/capa.php"
+    },
+    {
+      "src": "/php(?:/.*)?",
+      "status": 404
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "Permissions-Policy", "value": "accelerometer=(), camera=(), geolocation=(), gyroscope=(), microphone=(), payment=(), usb=()" },
+        { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; media-src 'self'; frame-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'; manifest-src 'self'" },
+        { "key": "Strict-Transport-Security", "value": "max-age=31536000; includeSubDomains" }
+      ]
+    }
+  ]
+}
