@@ -188,6 +188,12 @@ SQL;
             techubPurgeNonInstitutionalUsers($pdo);
         }
 
+        // Garante a exceção administrativa mesmo se uma tentativa anterior
+        // tiver sido interrompida depois de gravar apenas parte do catálogo.
+        // O CPF/RA já existente é preservado; somente o RA e a senha pedidos
+        // para a bibliotecária são normalizados.
+        techubEnsureHaide($pdo);
+
         // Compatibilidade com o cadastro antigo da bibliotecária: migra o RA
         // antigo uma única vez e grava a nova senha em hash forte.
         $newAdmin = $pdo->prepare('SELECT id FROM usuarios WHERE ra = ? LIMIT 1');
@@ -370,4 +376,19 @@ function techubPurgeNonInstitutionalUsers(PDO $pdo): void
     }
     $pdo->prepare("DELETE FROM email_verificacoes WHERE ra IN (SELECT ra FROM usuarios WHERE id IN ({$placeholders}))")->execute(array_map('intval', $ids));
     $pdo->prepare("DELETE FROM usuarios WHERE id IN ({$placeholders})")->execute(array_map('intval', $ids));
+}
+
+function techubEnsureHaide(PDO $pdo): void
+{
+    $find = $pdo->query("SELECT id FROM usuarios WHERE ra = '53573' OR (ra = '99999' AND tipo = 'ADM') ORDER BY CASE WHEN ra = '53573' THEN 0 ELSE 1 END LIMIT 1");
+    $id = $find ? $find->fetchColumn() : false;
+    $hash = password_hash('Haide0803', PASSWORD_DEFAULT);
+    if ($id) {
+        $pdo->prepare("UPDATE usuarios SET ra = '53573', senha_hash = ?, tipo = 'ADM', ativo = 1 WHERE id = ?")
+            ->execute([$hash, (int)$id]);
+        return;
+    }
+
+    $pdo->prepare("INSERT INTO usuarios (nome, ra, senha_hash, email, cpf, tipo, ativo) VALUES (?, '53573', ?, ?, ?, 'ADM', 1)")
+        ->execute(['Haidê Augusta Rosa', $hash, 'haide.rosa@etec.sp.gov.br', '999.999.999-99']);
 }
