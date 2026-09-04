@@ -732,20 +732,25 @@ try {
         }
 
         $pdo->beginTransaction();
+        $adminCreateStep = 'begin';
         try {
+            $adminCreateStep = 'exists';
             $exists = $email === ''
                 ? $pdo->prepare('SELECT id FROM usuarios WHERE ra=? LIMIT 1')
                 : $pdo->prepare('SELECT id FROM usuarios WHERE ra=? OR LOWER(email)=? LIMIT 1');
             $exists->execute($email === '' ? [$ra] : [$ra, $email]);
             if ($exists->fetchColumn()) { $pdo->rollBack(); answer(['error' => 'Já existe um usuário com este RA ou e-mail.'], 409); }
+            $adminCreateStep = 'insert';
             $insert = $pdo->prepare('INSERT INTO usuarios (nome,ra,senha_hash,email,email_verificado_em,tipo,ativo) VALUES (?,?,?,?,CURRENT_TIMESTAMP,?,1) RETURNING id');
             $insert->execute([$name, $ra, strongPasswordHash($password), $email !== '' ? $email : null, $role]);
             $newId = (int)$insert->fetchColumn();
+            $adminCreateStep = 'append_state';
             appendStateUser($pdo, $newId, $name, $ra, $role, $email);
             $pdo->commit();
             answer(['success' => true, 'stateUserId' => 'mysql-user-' . $newId]);
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
+            error_log('TecHUB admin_user_create failed at ' . $adminCreateStep . ': ' . $error->getMessage());
             if (isUniqueViolation($error)) answer(['error' => 'Já existe um usuário com este RA ou e-mail.'], 409);
             throw $error;
         }
