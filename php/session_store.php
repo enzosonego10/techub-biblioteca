@@ -19,6 +19,16 @@ final class PostgresSessionHandler implements SessionHandlerInterface, SessionUp
         $this->pdo->exec(
             'CREATE INDEX IF NOT EXISTS idx_web_sessions_expira ON web_sessions (expira_em)'
         );
+        // Limites de tentativas também são necessários no login. Branches
+        // Neon que receberam somente os dados legados podem não ter essa
+        // tabela auxiliar ainda.
+        $this->pdo->exec(
+            'CREATE TABLE IF NOT EXISTS rate_limits (
+                bucket_hash CHAR(64) PRIMARY KEY,
+                iniciado_em BIGINT NOT NULL,
+                tentativas INTEGER NOT NULL DEFAULT 0
+            )'
+        );
     }
 
     public function open(string $path, string $name): bool

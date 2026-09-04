@@ -890,17 +890,52 @@ try {
         $availableStmt = $pdo->prepare("SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'livros'");
         $availableStmt->execute();
         $available = array_fill_keys(array_map('strval', $availableStmt->fetchAll(PDO::FETCH_COLUMN)), true);
-        if (!isset($available['id'], $available['titulo'])) answer(['books' => []]);
-        $projection = [];
-        foreach ($expectedColumns as $column) {
-            $quoted = '"' . $column . '"';
-            $projection[] = isset($available[$column]) ? $quoted : 'NULL AS ' . $quoted;
-        }
-        // LIMIT/OFFSET já foram convertidos para inteiros e limitados acima.
-        $sql = sprintf('SELECT %s FROM "livros" ORDER BY "titulo" LIMIT %d OFFSET %d', implode(',', $projection), $limit, $offset);
-        $stmt = $pdo->query($sql);
         $books = [];
-        foreach ($stmt->fetchAll() as $book) $books[] = ['id' => (int)$book['id'], 'title' => $book['titulo'], 'authorFirst' => $book['autor_nome'], 'authorLast' => $book['autor_sobrenome'], 'author' => trim($book['autor_sobrenome'] . ', ' . $book['autor_nome'], ', '), 'publisher' => $book['editora'], 'subject' => $book['assunto'], 'genre' => $book['assunto'], 'registrationNumber' => $book['numero_tombo'] ?? '', 'code' => $book['numero_tombo'] ?? '', 'year' => (int)($book['ano_publicacao'] ?? 0), 'pages' => (int)($book['paginas'] ?? 0), 'total' => (int)$book['quantidade_exemplares'], 'description' => $book['descricao'] ?? '', 'cover' => !empty($book['capa_blob']) ? 'php/capa.php?id=' . (int)$book['id'] : safeCover($book['capa_url'] ?? null)];
+        if (isset($available['id'], $available['titulo'])) {
+            $projection = [];
+            foreach ($expectedColumns as $column) {
+                $quoted = '"' . $column . '"';
+                $projection[] = isset($available[$column]) ? $quoted : 'NULL AS ' . $quoted;
+            }
+            // LIMIT/OFFSET já foram convertidos para inteiros e limitados acima.
+            $sql = sprintf('SELECT %s FROM "livros" ORDER BY "titulo" LIMIT %d OFFSET %d', implode(',', $projection), $limit, $offset);
+            $stmt = $pdo->query($sql);
+            foreach ($stmt->fetchAll() as $book) $books[] = ['id' => (int)$book['id'], 'title' => $book['titulo'], 'authorFirst' => $book['autor_nome'], 'authorLast' => $book['autor_sobrenome'], 'author' => trim($book['autor_sobrenome'] . ', ' . $book['autor_nome'], ', '), 'publisher' => $book['editora'], 'subject' => $book['assunto'], 'genre' => $book['assunto'], 'registrationNumber' => $book['numero_tombo'] ?? '', 'code' => $book['numero_tombo'] ?? '', 'year' => (int)($book['ano_publicacao'] ?? 0), 'pages' => (int)($book['paginas'] ?? 0), 'total' => (int)$book['quantidade_exemplares'], 'description' => $book['descricao'] ?? '', 'cover' => !empty($book['capa_blob']) ? 'php/capa.php?id=' . (int)$book['id'] : safeCover($book['capa_url'] ?? null)];
+        }
+        // O estado legado continua sendo a fonte de compatibilidade quando
+        // a tabela normalizada está vazia (por exemplo, após importar apenas
+        // app_state para um branch Neon já existente).
+        if (!$books) {
+            try {
+                $stateRow = $pdo->query('SELECT data_json FROM app_state WHERE id=1')->fetch();
+                $legacyBooks = $stateRow ? json_decode((string)$stateRow['data_json'], true)['books'] ?? [] : [];
+                foreach (array_slice(is_array($legacyBooks) ? $legacyBooks : [], $offset, $limit) as $legacy) {
+                    if (!is_array($legacy) || trim((string)($legacy['title'] ?? '')) === '') continue;
+                    $authorFirst = (string)($legacy['authorFirst'] ?? '');
+                    $authorLast = (string)($legacy['authorLast'] ?? '');
+                    $subject = (string)($legacy['subject'] ?? $legacy['genre'] ?? 'Geral');
+                    $books[] = [
+                        'id' => (int)preg_replace('/\D+/', '', (string)($legacy['id'] ?? '0')),
+                        'title' => (string)$legacy['title'],
+                        'authorFirst' => $authorFirst,
+                        'authorLast' => $authorLast,
+                        'author' => (string)($legacy['author'] ?? trim($authorLast . ', ' . $authorFirst, ', ')),
+                        'publisher' => (string)($legacy['publisher'] ?? ''),
+                        'subject' => $subject,
+                        'genre' => (string)($legacy['genre'] ?? $subject),
+                        'registrationNumber' => (string)($legacy['registrationNumber'] ?? $legacy['code'] ?? ''),
+                        'code' => (string)($legacy['code'] ?? $legacy['registrationNumber'] ?? ''),
+                        'year' => (int)($legacy['year'] ?? 0),
+                        'pages' => (int)($legacy['pages'] ?? 0),
+                        'total' => max(1, (int)($legacy['total'] ?? 1)),
+                        'description' => (string)($legacy['description'] ?? ''),
+                        'cover' => safeCover($legacy['cover'] ?? null),
+                    ];
+                }
+            } catch (Throwable $legacyError) {
+                error_log('TecHUB legacy catalog fallback error: ' . $legacyError->getMessage());
+            }
+        }
         answer(['books' => $books]);
     }
 
