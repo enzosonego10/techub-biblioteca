@@ -882,10 +882,22 @@ try {
     if ($action === 'books' && $method === 'GET') {
         $limit = min(1000, max(1, (int)($_GET['limit'] ?? 100)));
         $offset = max(0, (int)($_GET['offset'] ?? 0));
+        // Branches Neon criados a partir de um dump legado podem não conter
+        // ainda as colunas opcionais de capa. Monte a projeção a partir do
+        // catálogo real e preencha ausências com NULL, mantendo o endpoint
+        // compatível sem expor um erro SQL ao navegador.
+        $expectedColumns = ['id', 'titulo', 'autor_nome', 'autor_sobrenome', 'editora', 'assunto', 'numero_tombo', 'isbn', 'ano_publicacao', 'paginas', 'descricao', 'quantidade_exemplares', 'capa_url', 'capa_blob'];
+        $availableStmt = $pdo->prepare("SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'livros'");
+        $availableStmt->execute();
+        $available = array_fill_keys(array_map('strval', $availableStmt->fetchAll(PDO::FETCH_COLUMN)), true);
+        if (!isset($available['id'], $available['titulo'])) answer(['books' => []]);
+        $projection = [];
+        foreach ($expectedColumns as $column) {
+            $quoted = '"' . $column . '"';
+            $projection[] = isset($available[$column]) ? $quoted : 'NULL AS ' . $quoted;
+        }
         // LIMIT/OFFSET já foram convertidos para inteiros e limitados acima.
-        // Os valores são inteiros validados; a interpolação mantém a consulta
-        // compatível entre versões do driver PDO_PGSQL.
-        $sql = sprintf('SELECT id,titulo,autor_nome,autor_sobrenome,editora,assunto,numero_tombo,isbn,ano_publicacao,paginas,descricao,quantidade_exemplares,capa_url,capa_blob FROM livros ORDER BY titulo LIMIT %d OFFSET %d', $limit, $offset);
+        $sql = sprintf('SELECT %s FROM "livros" ORDER BY "titulo" LIMIT %d OFFSET %d', implode(',', $projection), $limit, $offset);
         $stmt = $pdo->query($sql);
         $books = [];
         foreach ($stmt->fetchAll() as $book) $books[] = ['id' => (int)$book['id'], 'title' => $book['titulo'], 'authorFirst' => $book['autor_nome'], 'authorLast' => $book['autor_sobrenome'], 'author' => trim($book['autor_sobrenome'] . ', ' . $book['autor_nome'], ', '), 'publisher' => $book['editora'], 'subject' => $book['assunto'], 'genre' => $book['assunto'], 'registrationNumber' => $book['numero_tombo'] ?? '', 'code' => $book['numero_tombo'] ?? '', 'year' => (int)($book['ano_publicacao'] ?? 0), 'pages' => (int)($book['paginas'] ?? 0), 'total' => (int)$book['quantidade_exemplares'], 'description' => $book['descricao'] ?? '', 'cover' => !empty($book['capa_blob']) ? 'php/capa.php?id=' . (int)$book['id'] : safeCover($book['capa_url'] ?? null)];
