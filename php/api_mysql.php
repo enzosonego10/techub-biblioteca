@@ -351,15 +351,25 @@ function registrationFields(array $data): array {
 }
 
 function appendStateUser(PDO $pdo, int $userId, string $name, string $ra, string $role, string $email): void {
-    $stateRow = $pdo->query('SELECT data_json FROM app_state WHERE id=1 FOR UPDATE')->fetch();
+    $appendStep = 'state_select';
+    try {
+        $stateRow = $pdo->query('SELECT data_json FROM app_state WHERE id=1 FOR UPDATE')->fetch();
     $state = $stateRow ? json_decode((string)$stateRow['data_json'], true) : ['users' => [], 'books' => [], 'reservations' => [], 'notifications' => []];
     if (!is_array($state)) throw new RuntimeException('O estado salvo no banco está corrompido.');
     $state['users'] = is_array($state['users'] ?? null) ? $state['users'] : [];
     $state['users'][] = ['id' => 'mysql-user-' . $userId, 'name' => $name, 'ra' => $ra, 'role' => $role, 'email' => $email, 'active' => true];
+    $appendStep = 'validate';
     validateStateCollections($state);
+    $appendStep = 'encode';
     $json = json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    $appendStep = 'save_prepare';
     $save = $pdo->prepare('INSERT INTO app_state (id,data_json) VALUES (1,?) ON CONFLICT (id) DO UPDATE SET data_json=EXCLUDED.data_json');
+    $appendStep = 'save_execute';
     $save->execute([$json]);
+    } catch (Throwable $error) {
+        error_log('TecHUB appendStateUser failed at ' . $appendStep . ': ' . $error->getMessage());
+        throw $error;
+    }
 }
 
 function startAuthenticatedSession(array $current): string {
