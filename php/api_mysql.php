@@ -754,9 +754,18 @@ try {
             $insert = $pdo->prepare('INSERT INTO usuarios (nome,ra,senha_hash,email,email_verificado_em,tipo,ativo) VALUES (?,?,?,?,CURRENT_TIMESTAMP,?,1) RETURNING id');
             $insert->execute([$name, $ra, strongPasswordHash($password), $email !== '' ? $email : null, $role]);
             $newId = (int)$insert->fetchColumn();
-            $adminCreateStep = 'append_state';
-            appendStateUser($pdo, $newId, $name, $ra, $role, $email);
             $pdo->commit();
+            // O registro principal fica confirmado antes do espelhamento
+            // legado; assim um estado antigo corrompido não aborta o cadastro.
+            $adminCreateStep = 'append_state';
+            try {
+                $pdo->beginTransaction();
+                appendStateUser($pdo, $newId, $name, $ra, $role, $email);
+                $pdo->commit();
+            } catch (Throwable $stateError) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                error_log('TecHUB admin_user_create state sync failed: ' . $stateError->getMessage());
+            }
             answer(['success' => true, 'stateUserId' => 'mysql-user-' . $newId]);
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
