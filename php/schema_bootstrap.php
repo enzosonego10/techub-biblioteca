@@ -207,10 +207,28 @@ SQL;
             }
         }
 
+        // A migração preserva os IDs legados explicitamente. Reposicione as
+        // sequências identity para que o próximo cadastro não tente reutilizar
+        // uma chave primária já existente.
+        techubSynchronizeIdentitySequences($pdo);
+
         $done = true;
     } catch (Throwable $error) {
         error_log('TecHUB schema bootstrap error: ' . $error->getMessage());
         throw $error;
+    }
+}
+
+function techubSynchronizeIdentitySequences(PDO $pdo): void
+{
+    foreach (['usuarios', 'livros', 'exemplares', 'reservas', 'historico', 'notificacoes'] as $table) {
+        $tableName = $pdo->quote('public.' . $table);
+        $sequence = $pdo->query("SELECT pg_get_serial_sequence({$tableName}, 'id')")->fetchColumn();
+        if (!is_string($sequence) || $sequence === '') continue;
+
+        $maxId = (int)$pdo->query("SELECT COALESCE(MAX(id), 0) FROM \"{$table}\"")->fetchColumn();
+        $nextId = max(1, $maxId + 1);
+        $pdo->exec('SELECT setval(' . $pdo->quote($sequence) . '::regclass, ' . $nextId . ', false)');
     }
 }
 
