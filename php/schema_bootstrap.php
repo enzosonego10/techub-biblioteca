@@ -191,6 +191,7 @@ SQL
         $pdo->commit();
         $done = true;
     } catch (Throwable $error) {
+        error_log('TecHUB schema bootstrap error: ' . $error->getMessage());
         if ($pdo->inTransaction()) $pdo->rollBack();
         throw $error;
     }
