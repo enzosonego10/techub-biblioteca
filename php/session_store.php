@@ -5,6 +5,20 @@ final class PostgresSessionHandler implements SessionHandlerInterface, SessionUp
 {
     public function __construct(private readonly PDO $pdo)
     {
+        // A migração de dados pode ser executada sem a tabela auxiliar de
+        // sessões. Garanta-a na primeira inicialização da aplicação para que
+        // o login funcione também em branches Neon já existentes.
+        $this->pdo->exec(
+            'CREATE TABLE IF NOT EXISTS web_sessions (
+                id VARCHAR(128) PRIMARY KEY,
+                data_base64 TEXT NOT NULL,
+                expira_em BIGINT NOT NULL,
+                atualizado_em TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )'
+        );
+        $this->pdo->exec(
+            'CREATE INDEX IF NOT EXISTS idx_web_sessions_expira ON web_sessions (expira_em)'
+        );
     }
 
     public function open(string $path, string $name): bool
