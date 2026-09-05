@@ -4,7 +4,7 @@ declare(strict_types=1);
 $config = require __DIR__ . '/config.example.php';
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');
-$databaseUrl = getenv('DATABASE_URL') ?: '';
+$databaseUrl = getenv('DATABASE_URL_UNPOOLED') ?: (getenv('DATABASE_URL') ?: '');
 $driver = getenv('TECHUB_DB_DRIVER') ?: 'pgsql';
 if ($databaseUrl !== '') {
     $parts = parse_url($databaseUrl);
