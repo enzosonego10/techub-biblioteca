@@ -197,8 +197,8 @@ h3 { margin: 0; font-size: 18px; }
 .stat-card:nth-child(4) .stat-icon { background: var(--green-soft); color: var(--green); }
 .stat-value { margin-top: 10px; font-family: Manrope; font-size: 28px; letter-spacing: -.06em; }
 .stat-note { margin-top: 3px; color: var(--muted); font-size: 11px; }
-.dashboard-grid { display: grid; grid-template-columns: 1.2fr .8fr; gap: 20px; }
-.panel { border: 1px solid var(--line); border-radius: 17px; background: white; padding: 21px; }
+.dashboard-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.panel { min-width: 0; border: 1px solid var(--line); border-radius: 17px; background: white; padding: 21px; }
 .panel + .panel { margin-top: 20px; }
 .panel-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
 .panel-header p { margin: 0; color: var(--muted); font-size: 12px; }
@@ -394,7 +394,7 @@ h3 { margin: 0; font-size: 18px; }
 @media (max-width: 1000px) {
   .sidebar { width: 220px; flex-basis: 220px; }
   .stat-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
-  .dashboard-grid { grid-template-columns: 1fr; }
+  .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
   .profile-stat-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .badge-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
