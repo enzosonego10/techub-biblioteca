@@ -3,3 +3,4 @@ php/config.php
 *.log
 *.bak
 .DS_Store
+.vercel
