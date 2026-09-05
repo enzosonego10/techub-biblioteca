@@ -7,15 +7,13 @@ declare(strict_types=1);
 $isHttps = (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off')
     || (int)($_SERVER['SERVER_PORT'] ?? 0) === 443;
 
-$scriptName = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '/'));
-$applicationPath = rtrim(dirname(dirname($scriptName)), '/');
-$cookiePath = ($applicationPath === '' || $applicationPath === '.') ? '/' : $applicationPath . '/';
+$cookiePath = '/';
+require_once __DIR__ . '/persistent_session.php';
+session_set_save_handler(new DatabaseSessionHandler($pdo), true);
 
 ini_set('session.use_strict_mode', '1');
 ini_set('session.use_only_cookies', '1');
 ini_set('session.use_trans_sid', '0');
-ini_set('session.sid_length', '48');
-ini_set('session.sid_bits_per_character', '6');
 ini_set('session.cookie_httponly', '1');
 ini_set('session.cookie_secure', $isHttps ? '1' : '0');
 ini_set('session.cookie_samesite', 'Lax');

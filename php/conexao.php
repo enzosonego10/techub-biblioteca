@@ -1,34 +1,43 @@
 <?php
 declare(strict_types=1);
 
-$configPath = __DIR__ . '/config.php';
-if (file_exists($configPath)) {
-    $config = require $configPath;
-} else {
-    $serverAddress = (string)($_SERVER['SERVER_ADDR'] ?? '');
-    $isLocalRuntime = PHP_SAPI === 'cli' || in_array($serverAddress, ['127.0.0.1', '::1'], true);
-    if (!$isLocalRuntime) {
-        throw new RuntimeException('Arquivo php/config.php ausente.');
-    }
-    $config = require __DIR__ . '/config.example.php';
-}
-
-if (!is_array($config)) throw new RuntimeException('Configuração inválida.');
+$config = require __DIR__ . '/config.example.php';
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');
-
-$dsn = sprintf(
-    'mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4',
-    $config['host'],
-    $config['port'],
-    $config['database']
-);
-
-$pdo = new PDO($dsn, $config['username'], $config['password'], [
+$databaseUrl = getenv('DATABASE_URL') ?: '';
+$driver = getenv('TECHUB_DB_DRIVER') ?: 'pgsql';
+if ($databaseUrl !== '') {
+    $parts = parse_url($databaseUrl);
+    if (!$parts || !in_array($parts['scheme'] ?? '', ['postgres', 'postgresql'], true)) throw new RuntimeException('DATABASE_URL inválida.');
+    $driver = 'pgsql';
+    $host = (string)($parts['host'] ?? '');
+    $database = ltrim((string)($parts['path'] ?? ''), '/');
+    if (!preg_match('/^[a-zA-Z0-9.-]+$/D', $host) || !preg_match('/^[a-zA-Z0-9_-]+$/D', $database) || str_contains($host, '-pooler.')) {
+        throw new RuntimeException('Use a conexão direta do Neon (sem pooler), necessária para os locks de sessão.');
+    }
+    $dsn = sprintf('pgsql:host=%s;port=%d;dbname=%s;sslmode=require;connect_timeout=10', $host, (int)($parts['port'] ?? 5432), $database);
+    $username = rawurldecode((string)($parts['user'] ?? ''));
+    $password = rawurldecode((string)($parts['pass'] ?? ''));
+} elseif ($driver === 'mysql' && getenv('TECHUB_APP_ENV') === 'testing') {
+    $dsn = sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', $config['host'], $config['port'], $config['database']);
+    $username = $config['username'];
+    $password = $config['password'];
+} else {
+    throw new RuntimeException('Configure DATABASE_URL no ambiente da Vercel.');
+}
+$pdo = new PDO($dsn, $username, $password, [
     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     PDO::ATTR_EMULATE_PREPARES => false,
     PDO::ATTR_PERSISTENT => false,
-    PDO::ATTR_TIMEOUT => 5,
-    PDO::MYSQL_ATTR_INIT_COMMAND => "SET SESSION sql_mode='STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'",
 ]);
+if ($driver === 'pgsql') $pdo->exec("SET TIME ZONE 'UTC'; SET search_path TO techub, public; SET statement_timeout='15s'");
+else $pdo->exec("SET time_zone='+00:00'");
+date_default_timezone_set('UTC');
+
+function stateUpsertSql(): string {
+    global $pdo;
+    return $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql'
+        ? 'INSERT INTO app_state (id,data_json) VALUES (1,?) ON CONFLICT (id) DO UPDATE SET data_json=EXCLUDED.data_json'
+        : 'INSERT INTO app_state (id,data_json) VALUES (1,?) ON DUPLICATE KEY UPDATE data_json=VALUES(data_json)';
+}

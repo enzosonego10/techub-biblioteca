@@ -428,7 +428,7 @@ function renderLogin() {
         <span class="recovery-btn-arrow" aria-hidden="true">→</span>
       </button>
       <button class="secondary-btn wide" style="margin-top:14px" type="button" data-action="open-register-form">＋ Criar usuário</button>
-      <div class="login-footer">TecHUB Biblioteca Escolar · protótipo local para demonstração</div>
+      <div class="login-footer">TecHUB Biblioteca Escolar · sistema de biblioteca escolar online</div>
     </div></section>
   </div>`;
 }
@@ -876,7 +876,7 @@ async function handleBookForm(form) {
   let cover = String(data.get('cover') || '').trim();
   if (coverFile instanceof File && coverFile.size > 0) {
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(coverFile.type)) { toast('A capa precisa ser PNG, JPEG ou WebP.', 'error'); return; }
-    if (coverFile.size > 5 * 1024 * 1024) { toast('A capa deve ter no máximo 5 MB.', 'error'); return; }
+    if (coverFile.size > 2 * 1024 * 1024) { toast('A capa deve ter no máximo 2 MB.', 'error'); return; }
     try { cover = await readFileAsDataUrl(coverFile); } catch (error) { toast(error.message, 'error'); return; }
   }
   const beforeChange = JSON.stringify(db);

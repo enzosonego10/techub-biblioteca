@@ -1,7 +1,6 @@
 <?php
 declare(strict_types=1);
 
-require __DIR__ . '/seguranca.php';
 require_once __DIR__ . '/auth_helpers.php';
 require_once __DIR__ . '/mailer.php';
 header('Content-Type: application/json; charset=utf-8');
@@ -16,13 +15,14 @@ function answer(mixed $data, int $status = 200): never {
 // imprime um Fatal error em HTML e o navegador quebra ao chamar response.json().
 try {
     require __DIR__ . '/conexao.php';
+    require __DIR__ . '/seguranca.php';
 } catch (Throwable $error) {
     error_log('TecHUB database connection error: ' . $error->getMessage());
     answer(['error' => 'Serviço temporariamente indisponível.'], 503);
 }
 
-const MAX_JSON_BODY_BYTES = 12 * 1024 * 1024;
-const MAX_COVER_BYTES = 5 * 1024 * 1024;
+const MAX_JSON_BODY_BYTES = 4 * 1024 * 1024;
+const MAX_COVER_BYTES = 2 * 1024 * 1024;
 const LOGIN_ATTEMPT_LIMIT = 5;
 const LOGIN_ATTEMPT_WINDOW = 15 * 60;
 const VERIFICATION_CODE_MINUTES = 10;
@@ -39,6 +39,7 @@ function body(): array {
     if (!str_starts_with($contentType, 'application/json')) answer(['error' => 'Envie a requisição como JSON.'], 415);
 
     $raw = file_get_contents('php://input');
+    if ($raw !== false && strlen($raw) > MAX_JSON_BODY_BYTES) answer(['error' => 'Requisição muito grande.'], 413);
     if ($raw === false || trim($raw) === '') return [];
     try {
         $data = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
@@ -82,7 +83,7 @@ function safeCover(mixed $value): ?string {
     if ($cover === '') return null;
     if (preg_match('/^data:(image\/(?:png|jpe?g|webp));base64,(.+)$/s', $cover, $match)) {
         $binary = base64_decode($match[2], true);
-        if ($binary === false || strlen($binary) > MAX_COVER_BYTES) answer(['error' => 'A capa deve ser uma imagem válida de até 5 MB.'], 422);
+        if ($binary === false || strlen($binary) > MAX_COVER_BYTES) answer(['error' => 'A capa deve ser uma imagem válida de até 2 MB.'], 422);
         $mime = (new finfo(FILEINFO_MIME_TYPE))->buffer($binary);
         if (!@getimagesizefromstring($binary) || !in_array($mime, ['image/png', 'image/jpeg', 'image/webp'], true)) {
             answer(['error' => 'A capa deve ser PNG, JPEG ou WebP válido.'], 422);
@@ -95,29 +96,31 @@ function safeCover(mixed $value): ?string {
 }
 
 function fixedWindowRateLimit(string $bucket, int $limit, int $window, bool $increment = false, bool $reset = false): void {
-    $path = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'techub-rate-' . hash('sha256', $bucket) . '.json';
-    $handle = @fopen($path, 'c+');
-    if (!$handle) return; // Não bloqueia o sistema se o diretório temporário estiver indisponível.
-    flock($handle, LOCK_EX);
-    rewind($handle);
-    $state = json_decode((string)stream_get_contents($handle), true);
+    global $pdo;
+    $key = hash('sha256', $bucket);
     $now = time();
-    if (!is_array($state) || (int)($state['since'] ?? 0) + $window <= $now) $state = ['since' => $now, 'attempts' => 0];
-    if ($reset) $state = ['since' => $now, 'attempts' => 0];
-    if ((int)$state['attempts'] >= $limit) {
-        $retryAfter = max(1, ((int)$state['since'] + $window) - $now);
-        flock($handle, LOCK_UN);
-        fclose($handle);
-        header('Retry-After: ' . $retryAfter);
-        answer(['error' => 'Muitas tentativas. Aguarde alguns minutos e tente novamente.'], 429);
+    $pdo->beginTransaction();
+    try {
+        $sql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql'
+            ? 'INSERT INTO rate_limits (bucket,since_at,attempts) VALUES (?,?,0) ON CONFLICT (bucket) DO NOTHING'
+            : 'INSERT IGNORE INTO rate_limits (bucket,since_at,attempts) VALUES (?,?,0)';
+        $pdo->prepare($sql)->execute([$key, $now]);
+        $stmt = $pdo->prepare('SELECT since_at,attempts FROM rate_limits WHERE bucket=? FOR UPDATE');
+        $stmt->execute([$key]);
+        $state = $stmt->fetch();
+        if ($reset || (int)$state['since_at'] + $window <= $now) $state = ['since_at' => $now, 'attempts' => 0];
+        if ((int)$state['attempts'] >= $limit) {
+            $pdo->commit();
+            header('Retry-After: ' . max(1, (int)$state['since_at'] + $window - $now));
+            answer(['error' => 'Muitas tentativas. Aguarde alguns minutos e tente novamente.'], 429);
+        }
+        if ($increment) $state['attempts']++;
+        $pdo->prepare('UPDATE rate_limits SET since_at=?,attempts=? WHERE bucket=?')->execute([$state['since_at'], $state['attempts'], $key]);
+        $pdo->commit();
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $error;
     }
-    if ($increment) $state['attempts']++;
-    ftruncate($handle, 0);
-    rewind($handle);
-    fwrite($handle, json_encode($state));
-    fflush($handle);
-    flock($handle, LOCK_UN);
-    fclose($handle);
 }
 
 function loginRateLimit(string $event, string $account): void {
@@ -299,7 +302,7 @@ function appendStateUser(PDO $pdo, int $userId, string $name, string $ra, string
     $state['users'][] = ['id' => 'mysql-user-' . $userId, 'name' => $name, 'ra' => $ra, 'role' => $role, 'email' => $email, 'active' => true];
     validateStateCollections($state);
     $json = json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-    $save = $pdo->prepare('INSERT INTO app_state (id,data_json) VALUES (1,?) ON DUPLICATE KEY UPDATE data_json=VALUES(data_json)');
+    $save = $pdo->prepare(stateUpsertSql());
     $save->execute([$json]);
 }
 
@@ -530,13 +533,13 @@ try {
             if ($exists->fetchColumn()) { $pdo->rollBack(); answer(['error' => 'Não foi possível cadastrar com esse RA ou e-mail.'], 409); }
             $insert = $pdo->prepare('INSERT INTO usuarios (nome,ra,senha_hash,email,email_verificado_em,tipo,ativo) VALUES (?,?,?,?,NULL,?,1)');
             $insert->execute([$name, $ra, strongPasswordHash($password), $email, $role]);
-            $userId = (int)$pdo->lastInsertId();
+            $userId = (int)($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' ? $pdo->query('SELECT LASTVAL()')->fetchColumn() : $pdo->lastInsertId());
             appendStateUser($pdo, $userId, $name, $ra, $role, $email);
             $pdo->commit();
             answer(['success' => true]);
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
-            if ($error instanceof PDOException && $error->getCode() === '23000') answer(['error' => 'Não foi possível cadastrar com esse RA ou e-mail.'], 409);
+            if ($error instanceof PDOException && in_array($error->getCode(), ['23000', '23505'], true)) answer(['error' => 'Não foi possível cadastrar com esse RA ou e-mail.'], 409);
             throw $error;
         }
     }
@@ -677,13 +680,13 @@ try {
             if ($exists->fetchColumn()) { $pdo->rollBack(); answer(['error' => 'Já existe um usuário com este RA ou e-mail.'], 409); }
             $insert = $pdo->prepare('INSERT INTO usuarios (nome,ra,senha_hash,email,email_verificado_em,tipo,ativo) VALUES (?,?,?,?,NOW(),?,1)');
             $insert->execute([$name, $ra, strongPasswordHash($password), $email !== '' ? $email : null, $role]);
-            $newId = (int)$pdo->lastInsertId();
+            $newId = (int)($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' ? $pdo->query('SELECT LASTVAL()')->fetchColumn() : $pdo->lastInsertId());
             appendStateUser($pdo, $newId, $name, $ra, $role, $email);
             $pdo->commit();
             answer(['success' => true, 'stateUserId' => 'mysql-user-' . $newId]);
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
-            if ($error instanceof PDOException && $error->getCode() === '23000') answer(['error' => 'Já existe um usuário com este RA ou e-mail.'], 409);
+            if ($error instanceof PDOException && in_array($error->getCode(), ['23000', '23505'], true)) answer(['error' => 'Já existe um usuário com este RA ou e-mail.'], 409);
             throw $error;
         }
     }
@@ -715,12 +718,12 @@ try {
             if ($stateRow) {
                 $state = json_decode((string)$stateRow['data_json'], true);
                 if (!is_array($state)) { $pdo->rollBack(); answer(['error' => 'O estado salvo no banco está corrompido.'], 500); }
-                foreach (($state['users'] ?? []) as &$stateUser) {
+                foreach ($state['users'] as &$stateUser) {
                     if ((string)($stateUser['ra'] ?? '') === $ra) $stateUser['active'] = (bool)$active;
                 }
                 unset($stateUser);
                 validateStateCollections($state);
-                $save = $pdo->prepare('INSERT INTO app_state (id,data_json) VALUES (1,?) ON DUPLICATE KEY UPDATE data_json=VALUES(data_json)');
+                $save = $pdo->prepare(stateUpsertSql());
                 $save->execute([json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)]);
             }
             $pdo->commit();
@@ -761,7 +764,7 @@ try {
                     $state['notifications'] = array_values(array_filter($state['notifications'] ?? [], fn(array $item): bool => (string)($item['userId'] ?? '') !== $stateUserId));
                 }
                 validateStateCollections($state);
-                $save = $pdo->prepare('INSERT INTO app_state (id,data_json) VALUES (1,?) ON DUPLICATE KEY UPDATE data_json=VALUES(data_json)');
+                $save = $pdo->prepare(stateUpsertSql());
                 $save->execute([json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)]);
             }
             $pdo->commit();
@@ -830,7 +833,7 @@ try {
                 syncKnownUsers($pdo, $requested['users'], $currentUser);
             }
 
-            $stmt = $pdo->prepare('INSERT INTO app_state (id,data_json) VALUES (1,?) ON DUPLICATE KEY UPDATE data_json=VALUES(data_json)');
+            $stmt = $pdo->prepare(stateUpsertSql());
             $stmt->execute([json_encode($requested, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)]);
             $pdo->commit();
             answer(['success' => true]);
@@ -843,6 +846,15 @@ try {
     if ($action === 'books' && $method === 'GET') {
         $limit = min(1000, max(1, (int)($_GET['limit'] ?? 100)));
         $offset = max(0, (int)($_GET['offset'] ?? 0));
+        // O painel salva no app_state: o catálogo público deve ler a mesma fonte.
+        $stateRow = $pdo->query('SELECT data_json FROM app_state WHERE id=1')->fetch();
+        if ($stateRow) {
+            $state = json_decode((string)$stateRow['data_json'], true, 512, JSON_THROW_ON_ERROR);
+            $books = is_array($state['books'] ?? null) ? $state['books'] : [];
+            usort($books, static fn(array $a, array $b): int => strcasecmp((string)($a['title'] ?? ''), (string)($b['title'] ?? '')));
+            $fields = array_flip(['id','title','authorFirst','authorLast','author','publisher','subject','genre','registrationNumber','code','year','pages','total','description','cover','color','accent']);
+            answer(['books' => array_map(static fn(array $book): array => array_intersect_key($book, $fields), array_slice($books, $offset, $limit))]);
+        }
         // LIMIT/OFFSET já foram convertidos para inteiros e limitados acima.
         // Interpolá-los evita o crash observado no MariaDB/XAMPP ao preparar
         // esta consulta com placeholders nativos.

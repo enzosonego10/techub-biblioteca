@@ -1,0 +1,21 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "functions": { "api/index.php": { "runtime": "vercel-php@0.9.0", "maxDuration": 60 } },
+  "routes": [
+    { "src": "/.*", "headers": {
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "SAMEORIGIN",
+      "Referrer-Policy": "strict-origin-when-cross-origin",
+      "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+      "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+      "Content-Security-Policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'"
+    }, "continue": true },
+    { "src": "/php/(api_mysql|capa)\\.php", "dest": "/api/index.php" },
+    { "src": "/api/index\\.php", "dest": "/api/index.php" },
+    { "src": "/", "dest": "/index.html" },
+    { "src": "/(index\\.html|app\\.js|style\\.css)", "dest": "/$1" },
+    { "src": "/assets/(favicon\\.png)", "dest": "/assets/$1" },
+    { "src": "/.*", "status": 404, "dest": "/api/index.php" }
+  ]
+}

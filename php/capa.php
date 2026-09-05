@@ -14,4 +14,5 @@ header('X-Content-Type-Options: nosniff');
 header('Content-Type: ' . $mime);
 header('Cache-Control: public, max-age=86400');
 header('Content-Disposition: inline; filename="capa-' . $id . '"');
-echo $cover['capa_blob'];
+if (is_resource($cover['capa_blob'])) fpassthru($cover['capa_blob']);
+else echo $cover['capa_blob'];
