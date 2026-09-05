@@ -15,7 +15,10 @@ if ($databaseUrl !== '') {
     if (!preg_match('/^[a-zA-Z0-9.-]+$/D', $host) || !preg_match('/^[a-zA-Z0-9_-]+$/D', $database) || str_contains($host, '-pooler.')) {
         throw new RuntimeException('Use a conexão direta do Neon (sem pooler), necessária para os locks de sessão.');
     }
-    $dsn = sprintf('pgsql:host=%s;port=%d;dbname=%s;sslmode=require;connect_timeout=10', $host, (int)($parts['port'] ?? 5432), $database);
+    // Older libpq builds (como o distribuído no XAMPP) não enviam SNI;
+    // o Neon exige o endpoint explicitamente nesses clientes.
+    $endpoint = explode('.', $host, 2)[0];
+    $dsn = sprintf('pgsql:host=%s;port=%d;dbname=%s;sslmode=require;options=endpoint=%s;connect_timeout=10', $host, (int)($parts['port'] ?? 5432), $database, $endpoint);
     $username = rawurldecode((string)($parts['user'] ?? ''));
     $password = rawurldecode((string)($parts['pass'] ?? ''));
 } elseif ($driver === 'mysql' && getenv('TECHUB_APP_ENV') === 'testing') {
