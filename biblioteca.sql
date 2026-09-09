@@ -1,3 +1,4 @@
--- Atalho para uso com psql a partir da raiz do projeto.
--- O esquema principal PostgreSQL/Neon está em banco/biblioteca.sql.
-\ir banco/biblioteca.sql
+-- Arquivo principal do esquema MySQL/MariaDB da TecHUB Biblioteca.
+-- Mantido na raiz para facilitar o uso pelo phpMyAdmin.
+-- Importe banco/biblioteca.sql, que contém o esquema completo.
+SOURCE banco/biblioteca.sql;

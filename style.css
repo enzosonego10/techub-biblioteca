@@ -197,8 +197,8 @@ h3 { margin: 0; font-size: 18px; }
 .stat-card:nth-child(4) .stat-icon { background: var(--green-soft); color: var(--green); }
 .stat-value { margin-top: 10px; font-family: Manrope; font-size: 28px; letter-spacing: -.06em; }
 .stat-note { margin-top: 3px; color: var(--muted); font-size: 11px; }
-.dashboard-grid { display: grid; grid-template-columns: 1.2fr .8fr; gap: 20px; }
-.panel { border: 1px solid var(--line); border-radius: 17px; background: white; padding: 21px; }
+.dashboard-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.panel { min-width: 0; border: 1px solid var(--line); border-radius: 17px; background: white; padding: 21px; }
 .panel + .panel { margin-top: 20px; }
 .panel-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
 .panel-header p { margin: 0; color: var(--muted); font-size: 12px; }
@@ -319,16 +319,35 @@ h3 { margin: 0; font-size: 18px; }
 .reader-badge strong, .reader-badge small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reader-badge strong { font-size: 11px; }
 .reader-badge small { color: var(--muted); font-size: 9px; }
+.reader-badge .badge-progress { color: var(--text); font-size: 8px; margin-top: 3px; font-weight: 700; }
 .reader-badge i { grid-column: 2; margin-top: -7px; color: #9aa5b8; font-size: 8px; font-style: normal; font-weight: 800; text-transform: uppercase; }
 .reader-badge.unlocked { border-color: #bfe8d7; background: #f4fcf8; }
 .reader-badge.unlocked > span { background: var(--green-soft); color: var(--green); }
 .reader-badge.unlocked i { color: var(--green); }
 .reader-badge.locked { opacity: .62; filter: grayscale(.5); }
+.profile-activity-summary { margin: 10px 0 0; color: var(--muted); font-size: 11px; text-align: center; }
 .xp-guide { display: flex; align-items: center; gap: 13px; border-radius: 15px; padding: 15px 18px; background: #fff5e9; color: #745229; }
 .xp-guide > span { font-size: 24px; }
 .xp-guide strong { display: block; color: #694314; font-size: 12px; }
 .xp-guide p { margin: 2px 0 0; font-size: 10px; }
-.theme-field { min-width: 0; border: 0; margin: 0; padding: 0; }
+.admin-student-profile-modal .modal-body { background: #f8fafd; }
+.admin-student-profile-modal .profile-page { gap: 16px; }
+.admin-profile-account-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.admin-profile-account-grid > div { min-width: 0; border-radius: 11px; padding: 11px 12px; background: #f6f8fb; }
+.admin-profile-account-grid span { display: block; color: var(--muted); font-size: 10px; }
+.admin-profile-account-grid strong { display: block; overflow: hidden; margin-top: 3px; color: var(--ink); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.admin-profile-history .table-wrap { margin-top: 4px; }
+.admin-profile-history .data-table { min-width: 650px; }
+.theme-field { min-width: 0; min-inline-size: 0; border: 0; margin: 0; padding: 0; }
+.favorite-field { min-width: 0; min-inline-size: 0; width: 100%; border: 0; margin: 0; padding: 0; }
+.favorite-field legend { margin-bottom: 3px; color: #43516a; font-size: 13px; font-weight: 700; }
+.favorite-multi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; min-width: 0; max-width: 100%; max-height: 220px; overflow-x: hidden; overflow-y: auto; margin-top: 10px; padding: 2px; }
+.favorite-choice { display: flex; align-items: flex-start; gap: 8px; min-width: 0; max-width: 100%; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; background: #fbfcfe; color: var(--ink); font-size: 11px; line-height: 1.35; cursor: pointer; }
+.favorite-choice:hover { border-color: #a9c7ee; background: #f4f8ff; }
+.favorite-choice:has(input:checked) { border-color: var(--blue); background: var(--blue-soft); }
+.favorite-choice input { width: auto; flex: 0 0 auto; margin-top: 1px; accent-color: var(--blue); }
+.favorite-choice span { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+.favorite-choice span { display: block; flex: 1 1 auto; }
 .theme-field legend { margin-bottom: 8px; color: #43516a; font-size: 13px; font-weight: 700; }
 .theme-options { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 8px; }
 .theme-choice { display: grid; justify-items: center; gap: 5px; border: 1px solid var(--line); border-radius: 11px; padding: 9px 4px; cursor: pointer; }
@@ -362,6 +381,7 @@ h3 { margin: 0; font-size: 18px; }
 .modal-body { padding: 23px 24px; }
 .modal-footer { display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--line); padding: 15px 24px; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 15px; }
+.form-grid > * { min-width: 0; }
 .form-grid .full { grid-column: 1 / -1; }
 .detail-layout { display: grid; grid-template-columns: 190px 1fr; gap: 25px; }
 .detail-cover { width: 100%; height: 270px; border-radius: 9px; object-fit: cover; box-shadow: 0 13px 25px rgba(29,52,89,.14); }
@@ -394,7 +414,7 @@ h3 { margin: 0; font-size: 18px; }
 @media (max-width: 1000px) {
   .sidebar { width: 220px; flex-basis: 220px; }
   .stat-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
-  .dashboard-grid { grid-template-columns: 1fr; }
+  .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
   .profile-stat-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .badge-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
@@ -425,6 +445,7 @@ h3 { margin: 0; font-size: 18px; }
   .profile-actions { margin-left: 106px; justify-items: stretch; }
   .profile-actions .profile-edit-btn { margin-left: 0; }
   .theme-options { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .admin-profile-account-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 480px) {
   .stat-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -461,5 +482,7 @@ h3 { margin: 0; font-size: 18px; }
   .profile-stat-grid strong { font-size: 18px; }
   .badge-grid { grid-template-columns: 1fr; }
   .featured-profile-book { align-items: flex-start; }
+  .favorite-multi-grid { grid-template-columns: 1fr; }
   .theme-options { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .admin-profile-account-grid { grid-template-columns: 1fr; }
 }

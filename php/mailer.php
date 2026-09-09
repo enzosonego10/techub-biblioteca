@@ -117,7 +117,7 @@ function sendVerificationCodeEmail(array $config, string $to, string $name, stri
     $isRecovery = $purpose === 'recovery';
     $subject = $isRecovery ? 'Código para recuperar seu acesso à TecHUB' : 'Código de verificação da TecHUB';
     $requestLabel = $isRecovery ? 'recuperação de acesso' : 'cadastro';
-    $recoveryNotice = $isRecovery ? "\n\nDepois de confirmar o código, você poderá entrar sem alterar seu RM/senha atual." : '';
+    $recoveryNotice = $isRecovery ? "\n\nDepois de confirmar o código, você poderá entrar sem alterar seu RM atual." : '';
     $body = "Olá, {$safeName}.\n\nSeu código da TecHUB é: {$code}\n\nEle expira em {$validMinutes} minutos e só pode ser usado uma vez.{$recoveryNotice}\n\nSe você não solicitou esta {$requestLabel}, ignore esta mensagem.\n\nA equipe TecHUB Biblioteca";
 
     if ($transport === 'smtp') {

@@ -23,6 +23,8 @@ $check(institutionalEmailError('aluno.cps.sp.gov.br@exemplo.com', 'ALUNO') !== n
 
 $check(validRa('12345'), 'RA válido foi recusado.');
 $check(!validRa('1234') && !validRa('12345a'), 'RA inválido foi aceito.');
+$check(validRm('123456789') && validRm('12345A789') && validRm('A12345678'), 'RM válido foi recusado.');
+$check(!validRm('12345678') && !validRm('1234567890') && !validRm('12AB56789') && !validRm('12345-789') && !validRm('12345 789'), 'RM inválido foi aceito.');
 $check(newPasswordError('SenhaForte!2026', '12345', 'aluno@aluno.cps.sp.gov.br') === null, 'Senha forte foi recusada.');
 $check(newPasswordError('123456789012', '12345', 'aluno@aluno.cps.sp.gov.br') !== null, 'Senha comum foi aceita.');
 $check(newPasswordError('12345', '12345', 'aluno@aluno.cps.sp.gov.br') !== null, 'Senha curta foi aceita.');
@@ -51,4 +53,3 @@ if ($failures) {
 }
 
 fwrite(STDOUT, "Todos os testes de segurança passaram.\n");
-

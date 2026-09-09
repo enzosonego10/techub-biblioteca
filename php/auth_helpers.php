@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 const TECHUB_NEW_PASSWORD_MIN_BYTES = 5;
 const TECHUB_PASSWORD_MAX_BYTES = 72;
+const TECHUB_RM_LENGTH = 9;
 
 function normalizeEmailAddress(mixed $value): string
 {
@@ -32,7 +33,7 @@ function newPasswordError(string $password, string $ra = '', string $email = '')
 {
     $length = strlen($password);
     if ($length < TECHUB_NEW_PASSWORD_MIN_BYTES || $length > TECHUB_PASSWORD_MAX_BYTES) {
-        return 'Use um RM/senha com 5 a 72 caracteres.';
+        return 'Use um RM com 5 a 72 caracteres.';
     }
     if (str_contains($password, "\0") || preg_match('/[\x01-\x08\x0B\x0C\x0E-\x1F\x7F]/', $password)) {
         return 'A senha contém caracteres de controle não permitidos.';
@@ -46,6 +47,19 @@ function newPasswordError(string $password, string $ra = '', string $email = '')
     }
 
     return null;
+}
+
+function rmFormatError(string $rm): ?string
+{
+    if (preg_match('/^[A-Za-z0-9]{9}$/D', $rm) !== 1 || preg_match_all('/[A-Za-z]/', $rm) > 1) {
+        return 'O RM deve ter exatamente 9 caracteres alfanuméricos, com no máximo 1 letra (ex.: 12345A789).';
+    }
+    return null;
+}
+
+function validRm(string $rm): bool
+{
+    return rmFormatError($rm) === null;
 }
 
 function strongPasswordHash(string $password): string

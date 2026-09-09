@@ -1,7 +1,6 @@
 <?php
 declare(strict_types=1);
 
-require __DIR__ . '/seguranca.php';
 require_once __DIR__ . '/auth_helpers.php';
 require_once __DIR__ . '/mailer.php';
 header('Content-Type: application/json; charset=utf-8');
@@ -16,13 +15,14 @@ function answer(mixed $data, int $status = 200): never {
 // imprime um Fatal error em HTML e o navegador quebra ao chamar response.json().
 try {
     require __DIR__ . '/conexao.php';
+    require __DIR__ . '/seguranca.php';
 } catch (Throwable $error) {
     error_log('TecHUB database connection error: ' . $error->getMessage());
     answer(['error' => 'Serviço temporariamente indisponível.'], 503);
 }
 
-const MAX_JSON_BODY_BYTES = 12 * 1024 * 1024;
-const MAX_COVER_BYTES = 5 * 1024 * 1024;
+const MAX_JSON_BODY_BYTES = 4 * 1024 * 1024;
+const MAX_COVER_BYTES = 2 * 1024 * 1024;
 const LOGIN_ATTEMPT_LIMIT = 5;
 const LOGIN_ATTEMPT_WINDOW = 15 * 60;
 const VERIFICATION_CODE_MINUTES = 10;
@@ -39,6 +39,7 @@ function body(): array {
     if (!str_starts_with($contentType, 'application/json')) answer(['error' => 'Envie a requisição como JSON.'], 415);
 
     $raw = file_get_contents('php://input');
+    if ($raw !== false && strlen($raw) > MAX_JSON_BODY_BYTES) answer(['error' => 'Requisição muito grande.'], 413);
     if ($raw === false || trim($raw) === '') return [];
     try {
         $data = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
@@ -57,36 +58,13 @@ function requireMutationProtection(): void {
     if ($origin === '') return;
     $originParts = parse_url($origin);
     $originScheme = strtolower((string)($originParts['scheme'] ?? ''));
-    $originHost = isset($originParts['host']) ? strtolower((string)$originParts['host']) : '';
-    $originPort = isset($originParts['port']) ? (int)$originParts['port'] : null;
-
-    // A Vercel function can receive the request internally over HTTP even
-    // when the browser reached the public deployment over HTTPS. Prefer the
-    // standard proxy headers when they are present, while still checking the
-    // host against the request host and any proxy-preserved host.
-    $requestScheme = (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off') ? 'https' : 'http';
-    $forwardedProto = strtolower(trim(explode(',', (string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''), 2)[0]));
-    if (in_array($forwardedProto, ['http', 'https'], true)) $requestScheme = $forwardedProto;
-
-    $hostHeaders = [
-        (string)($_SERVER['HTTP_HOST'] ?? ''),
-        (string)($_SERVER['HTTP_X_FORWARDED_HOST'] ?? ''),
-        (string)($_SERVER['HTTP_X_ORIGINAL_HOST'] ?? ''),
-    ];
-    $hostMatch = false;
-    foreach ($hostHeaders as $hostHeader) {
-        $candidate = trim(explode(',', $hostHeader, 2)[0]);
-        if ($candidate === '') continue;
-        $candidateParts = parse_url('http://' . $candidate);
-        $candidateHost = strtolower((string)($candidateParts['host'] ?? preg_replace('/:\d+$/', '', $candidate)));
-        $candidatePort = isset($candidateParts['port']) ? (int)$candidateParts['port'] : null;
-        if ($originHost !== '' && $originHost === $candidateHost && ($originPort === null || $candidatePort === null || $originPort === $candidatePort)) {
-            $hostMatch = true;
-            break;
-        }
-    }
-
-    if ($originHost === '' || !hash_equals($requestScheme, $originScheme) || !$hostMatch) {
+    $requestHost = (string)($_SERVER['HTTP_HOST'] ?? '');
+    $originHost = isset($originParts['host']) ? (string)$originParts['host'] : '';
+    $originPort = isset($originParts['port']) ? ':' . (int)$originParts['port'] : '';
+    $hostWithoutPort = preg_replace('/:\d+$/', '', $requestHost) ?: $requestHost;
+    $forwardedProto = strtolower(trim(explode(',', (string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''))[0] ?? ''));
+    $requestScheme = ((!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off') || $forwardedProto === 'https') ? 'https' : 'http';
+    if ($originHost === '' || !hash_equals($requestScheme, $originScheme) || strcasecmp($originHost, $hostWithoutPort) !== 0 || ($originPort !== '' && !str_ends_with($requestHost, $originPort))) {
         answer(['error' => 'Origem da requisição não permitida.'], 403);
     }
 }
@@ -106,7 +84,7 @@ function safeCover(mixed $value): ?string {
     if ($cover === '') return null;
     if (preg_match('/^data:(image\/(?:png|jpe?g|webp));base64,(.+)$/s', $cover, $match)) {
         $binary = base64_decode($match[2], true);
-        if ($binary === false || strlen($binary) > MAX_COVER_BYTES) answer(['error' => 'A capa deve ser uma imagem válida de até 5 MB.'], 422);
+        if ($binary === false || strlen($binary) > MAX_COVER_BYTES) answer(['error' => 'A capa deve ser uma imagem válida de até 2 MB.'], 422);
         $mime = (new finfo(FILEINFO_MIME_TYPE))->buffer($binary);
         if (!@getimagesizefromstring($binary) || !in_array($mime, ['image/png', 'image/jpeg', 'image/webp'], true)) {
             answer(['error' => 'A capa deve ser PNG, JPEG ou WebP válido.'], 422);
@@ -119,71 +97,80 @@ function safeCover(mixed $value): ?string {
 }
 
 function fixedWindowRateLimit(string $bucket, int $limit, int $window, bool $increment = false, bool $reset = false): void {
-    $database = $GLOBALS['techub_shared_pdo'] ?? ($GLOBALS['pdo'] ?? null);
-    if ($database instanceof PDO) {
-        try {
-            $hash = hash('sha256', $bucket);
-            $now = time();
-            $database->beginTransaction();
-            $select = $database->prepare('SELECT iniciado_em, tentativas FROM rate_limits WHERE bucket_hash = :hash FOR UPDATE');
-            $select->execute(['hash' => $hash]);
-            $state = $select->fetch();
-            if (!is_array($state)) {
-                $state = ['iniciado_em' => $now, 'tentativas' => 0];
-                $insert = $database->prepare('INSERT INTO rate_limits (bucket_hash, iniciado_em, tentativas) VALUES (:hash, :inicio, 0)');
-                $insert->execute(['hash' => $hash, 'inicio' => $now]);
-            }
-            if ($reset || (int)$state['iniciado_em'] + $window <= $now) {
-                $state = ['iniciado_em' => $now, 'tentativas' => 0];
-            }
-            if ((int)$state['tentativas'] >= $limit) {
-                $retryAfter = max(1, ((int)$state['iniciado_em'] + $window) - $now);
-                $database->commit();
-                header('Retry-After: ' . $retryAfter);
-                answer(['error' => 'Muitas tentativas. Aguarde alguns minutos e tente novamente.'], 429);
-            }
-            if ($increment) $state['tentativas']++;
-            $update = $database->prepare('UPDATE rate_limits SET iniciado_em = :inicio, tentativas = :tentativas WHERE bucket_hash = :hash');
-            $update->execute(['inicio' => $state['iniciado_em'], 'tentativas' => $state['tentativas'], 'hash' => $hash]);
-            $database->commit();
-            return;
-        } catch (Throwable $rateError) {
-            if ($database->inTransaction()) $database->rollBack();
-            error_log('TecHUB database rate-limit error: ' . $rateError->getMessage());
-        }
-    }
-
-    // Fallback para Apache/local quando não existe conexão PostgreSQL.
-    $path = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'techub-rate-' . hash('sha256', $bucket) . '.json';
-    $handle = @fopen($path, 'c+');
-    if (!$handle) return; // Não bloqueia o sistema se o diretório temporário estiver indisponível.
-    flock($handle, LOCK_EX);
-    rewind($handle);
-    $state = json_decode((string)stream_get_contents($handle), true);
+    global $pdo;
+    $key = hash('sha256', $bucket);
     $now = time();
-    if (!is_array($state) || (int)($state['since'] ?? 0) + $window <= $now) $state = ['since' => $now, 'attempts' => 0];
-    if ($reset) $state = ['since' => $now, 'attempts' => 0];
-    if ((int)$state['attempts'] >= $limit) {
-        $retryAfter = max(1, ((int)$state['since'] + $window) - $now);
-        flock($handle, LOCK_UN);
-        fclose($handle);
-        header('Retry-After: ' . $retryAfter);
-        answer(['error' => 'Muitas tentativas. Aguarde alguns minutos e tente novamente.'], 429);
+    $pdo->beginTransaction();
+    try {
+        $sql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql'
+            ? 'INSERT INTO rate_limits (bucket,since_at,attempts) VALUES (?,?,0) ON CONFLICT (bucket) DO NOTHING'
+            : 'INSERT IGNORE INTO rate_limits (bucket,since_at,attempts) VALUES (?,?,0)';
+        $pdo->prepare($sql)->execute([$key, $now]);
+        $stmt = $pdo->prepare('SELECT since_at,attempts FROM rate_limits WHERE bucket=? FOR UPDATE');
+        $stmt->execute([$key]);
+        $state = $stmt->fetch();
+        if ($reset || (int)$state['since_at'] + $window <= $now) $state = ['since_at' => $now, 'attempts' => 0];
+        if ((int)$state['attempts'] >= $limit) {
+            $pdo->commit();
+            header('Retry-After: ' . max(1, (int)$state['since_at'] + $window - $now));
+            answer(['error' => 'Muitas tentativas. Aguarde alguns minutos e tente novamente.'], 429);
+        }
+        if ($increment) $state['attempts']++;
+        $pdo->prepare('UPDATE rate_limits SET since_at=?,attempts=? WHERE bucket=?')->execute([$state['since_at'], $state['attempts'], $key]);
+        $pdo->commit();
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $error;
     }
-    if ($increment) $state['attempts']++;
-    ftruncate($handle, 0);
-    rewind($handle);
-    fwrite($handle, json_encode($state));
-    fflush($handle);
-    flock($handle, LOCK_UN);
-    fclose($handle);
 }
 
 function loginRateLimit(string $event, string $account): void {
+    // O login é um caminho quente: verifica/resetar os dois buckets em uma
+    // única transação para evitar várias viagens até o Neon.
     $ip = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
-    $buckets = ['login-ip|' . $ip, 'login-account|' . strtolower($account)];
-    foreach ($buckets as $bucket) {
-        fixedWindowRateLimit($bucket, LOGIN_ATTEMPT_LIMIT, LOGIN_ATTEMPT_WINDOW, $event === 'failure', $event === 'success');
+    global $pdo;
+    $keys = [
+        hash('sha256', 'login-ip|' . $ip),
+        hash('sha256', 'login-account|' . strtolower($account)),
+    ];
+    $now = time();
+    $pdo->beginTransaction();
+    try {
+        if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+            $insert = 'INSERT INTO rate_limits (bucket,since_at,attempts) VALUES (?, ?, 0), (?, ?, 0) ON CONFLICT (bucket) DO NOTHING';
+        } else {
+            $insert = 'INSERT IGNORE INTO rate_limits (bucket,since_at,attempts) VALUES (?, ?, 0), (?, ?, 0)';
+        }
+        $pdo->prepare($insert)->execute([$keys[0], $now, $keys[1], $now]);
+        $stmt = $pdo->prepare('SELECT bucket,since_at,attempts FROM rate_limits WHERE bucket IN (?,?) FOR UPDATE');
+        $stmt->execute($keys);
+        $states = [];
+        while ($row = $stmt->fetch()) $states[(string)$row['bucket']] = ['since_at' => (int)$row['since_at'], 'attempts' => (int)$row['attempts']];
+        foreach ($keys as $key) if (!isset($states[$key])) $states[$key] = ['since_at' => $now, 'attempts' => 0];
+
+        $retryAfter = 0;
+        foreach ($keys as $key) {
+            if ($states[$key]['since_at'] + LOGIN_ATTEMPT_WINDOW <= $now) $states[$key] = ['since_at' => $now, 'attempts' => 0];
+            if ($states[$key]['attempts'] >= LOGIN_ATTEMPT_LIMIT) {
+                $retryAfter = max($retryAfter, $states[$key]['since_at'] + LOGIN_ATTEMPT_WINDOW - $now);
+            }
+        }
+        if ($retryAfter > 0) {
+            $pdo->commit();
+            header('Retry-After: ' . max(1, $retryAfter));
+            answer(['error' => 'Muitas tentativas. Aguarde alguns minutos e tente novamente.'], 429);
+        }
+        if ($event === 'failure') {
+            foreach ($keys as $key) $states[$key]['attempts']++;
+        } elseif ($event === 'success') {
+            foreach ($keys as $key) $states[$key]['attempts'] = 0;
+        }
+        $update = $pdo->prepare('UPDATE rate_limits SET since_at=?,attempts=? WHERE bucket=?');
+        foreach ($keys as $key) $update->execute([$states[$key]['since_at'], $states[$key]['attempts'], $key]);
+        $pdo->commit();
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $error;
     }
 }
 
@@ -217,6 +204,32 @@ function stateValue(mixed $value, string $field, int $max = 10000): string {
     return $text;
 }
 
+function stateIdList(mixed $value, string $field, int $max = 500): array {
+    if ($value === null) return [];
+    if (!is_array($value) || count($value) > $max) answer(["error" => "Lista {$field} inválida."], 422);
+    $result = [];
+    foreach ($value as $entry) {
+        $id = stateIdentifier($entry, "na lista {$field}");
+        $key = (string)$id;
+        if (!in_array($key, $result, true)) $result[] = $key;
+    }
+    return $result;
+}
+
+function stateActivityEvents(mixed $value, string $field, int $max = 1000): array {
+    if ($value === null) return [];
+    if (!is_array($value) || count($value) > $max) answer(["error" => "Histórico {$field} inválido."], 422);
+    $result = [];
+    foreach ($value as $entry) {
+        if (!is_array($entry)) answer(["error" => "Evento {$field} inválido."], 422);
+        $result[] = [
+            'bookId' => (string)stateIdentifier($entry['bookId'] ?? '', "do evento {$field}"),
+            'at' => stateValue($entry['at'] ?? '', "data do evento {$field}", 50),
+        ];
+    }
+    return array_slice($result, -$max);
+}
+
 function validateStateCollections(array &$state): void {
     foreach (['users', 'books', 'reservations', 'notifications'] as $collection) {
         if (!isset($state[$collection])) $state[$collection] = [];
@@ -231,7 +244,15 @@ function validateStateCollections(array &$state): void {
         $item['email'] = stateValue($item['email'] ?? '', 'e-mail', 180);
         $item['role'] = (string)($item['role'] ?? 'ALUNO');
         if (!in_array($item['role'], ['ALUNO', 'PROFESSOR', 'EXTERNO', 'ADM'], true)) answer(['error' => 'Perfil de usuário inválido.'], 422);
+        if (array_key_exists('teacherRequestStatus', $item)) {
+            $item['teacherRequestStatus'] = (string)$item['teacherRequestStatus'];
+            if (!in_array($item['teacherRequestStatus'], ['PENDENTE', 'APROVADA', 'RECUSADA'], true)) answer(['error' => 'Status de solicitação de professor inválido.'], 422);
+        }
         $item['active'] = !empty($item['active']);
+        $item['favoriteBookIds'] = stateIdList($item['favoriteBookIds'] ?? null, 'livros favoritos');
+        $item['favoriteBookEvents'] = stateActivityEvents($item['favoriteBookEvents'] ?? null, 'favoritos');
+        $item['viewedBookIds'] = stateIdList($item['viewedBookIds'] ?? null, 'livros visualizados');
+        $item['viewedBookEvents'] = stateActivityEvents($item['viewedBookEvents'] ?? null, 'visualizações');
         unset($item['passwordHash'], $item['senha_hash']);
     }
     unset($item);
@@ -288,7 +309,9 @@ function validateStateCollections(array &$state): void {
 
 function user(PDO $pdo): ?array {
     if (empty($_SESSION['user_id'])) return null;
-    $stmt = $pdo->prepare('SELECT id,nome,ra,email,cpf,tipo,ativo,sessao_versao,criado_em,turma,bio,livro_favorito_ref,tema_perfil FROM usuarios WHERE id=? AND ativo=1 LIMIT 1');
+    $stmt = $pdo->prepare("SELECT u.id,u.nome,u.ra,u.email,u.cpf,u.tipo,u.ativo,u.sessao_versao,u.criado_em,u.turma,u.bio,u.livro_favorito_ref,u.tema_perfil,
+        (SELECT sp.status FROM solicitacoes_professores sp WHERE sp.usuario_id=u.id ORDER BY sp.solicitado_em DESC,sp.id DESC LIMIT 1) AS solicitacao_professor_status
+        FROM usuarios u WHERE u.id=? AND u.ativo=1 LIMIT 1");
     $stmt->execute([(int)$_SESSION['user_id']]);
     $current = $stmt->fetch() ?: null;
     if (!$current) return null;
@@ -329,6 +352,11 @@ function safeUser(array $value): array {
         'bio' => (string)($value['bio'] ?? ''),
         'favoriteBookId' => ($value['livro_favorito_ref'] ?? $value['favoriteBookId'] ?? null) !== null ? (string)($value['livro_favorito_ref'] ?? $value['favoriteBookId']) : null,
         'profileTheme' => (string)($value['tema_perfil'] ?? $value['profileTheme'] ?? 'blue'),
+        'cpf' => (string)($value['cpf'] ?? ''),
+        'createdAt' => $value['criado_em'] ?? $value['createdAt'] ?? null,
+        'teacherRequestStatus' => isset($value['solicitacao_professor_status']) && $value['solicitacao_professor_status'] !== null
+            ? (string)$value['solicitacao_professor_status']
+            : (isset($value['teacherRequestStatus']) ? (string)$value['teacherRequestStatus'] : null),
     ];
 }
 
@@ -338,38 +366,120 @@ function registrationFields(array $data): array {
     $password = is_string($data['password'] ?? null) ? $data['password'] : '';
     $email = normalizeEmailAddress(boundedText($data['email'] ?? '', 180, 'e-mail', true));
     $role = (string)($data['role'] ?? '');
+    $classroom = boundedText($data['classroom'] ?? '', 10, 'turma', true);
+    $classrooms = ['1MTEC', '1EMIF', '2MTEC', '2EMIF', '3MTEC', '3EMIF'];
 
     if (strlen($name) < 3 || preg_match('/[\x00-\x1F\x7F]/u', $name)) answer(['error' => 'Informe um nome válido.'], 422);
     if (!validRa($ra)) answer(['error' => 'O RA deve ter exatamente 5 dígitos.'], 422);
     if (!in_array($role, ['ALUNO', 'PROFESSOR'], true)) answer(['error' => 'O cadastro público aceita apenas aluno ou professor.'], 422);
+    if (!in_array($classroom, $classrooms, true)) answer(['error' => 'Selecione uma turma válida.'], 422);
     $emailError = institutionalEmailError($email, $role);
     if ($emailError !== null) answer(['error' => $emailError], 422);
-    $passwordError = newPasswordError($password, $ra, $email);
-    if ($passwordError !== null) answer(['error' => $passwordError], 422);
+    $rmError = rmFormatError($password);
+    if ($rmError !== null) answer(['error' => $rmError], 422);
 
-    return [$name, $ra, $password, $email, $role];
+    return [$name, $ra, $password, $email, $role, $classroom];
 }
 
-function appendStateUser(PDO $pdo, int $userId, string $name, string $ra, string $role, string $email): void {
-    $appendStep = 'state_select';
-    try {
-        $stateRow = $pdo->query('SELECT data_json FROM app_state WHERE id=1 FOR UPDATE')->fetch();
+function appendStateUser(PDO $pdo, int $userId, string $name, string $ra, string $role, string $email, ?string $teacherRequestStatus = null, ?string $classroom = null): void {
+    $stateRow = $pdo->query('SELECT data_json FROM app_state WHERE id=1 FOR UPDATE')->fetch();
     $state = $stateRow ? json_decode((string)$stateRow['data_json'], true) : ['users' => [], 'books' => [], 'reservations' => [], 'notifications' => []];
     if (!is_array($state)) throw new RuntimeException('O estado salvo no banco está corrompido.');
     $state['users'] = is_array($state['users'] ?? null) ? $state['users'] : [];
-    $state['users'][] = ['id' => 'mysql-user-' . $userId, 'name' => $name, 'ra' => $ra, 'role' => $role, 'email' => $email, 'active' => true];
-    $appendStep = 'validate';
+    $newStateUser = ['id' => 'mysql-user-' . $userId, 'name' => $name, 'ra' => $ra, 'role' => $role, 'email' => $email, 'active' => true];
+    if ($classroom !== null && $classroom !== '') $newStateUser['classroom'] = $classroom;
+    if ($teacherRequestStatus !== null) $newStateUser['teacherRequestStatus'] = $teacherRequestStatus;
+    $state['users'][] = $newStateUser;
     validateStateCollections($state);
-    $appendStep = 'encode';
     $json = json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-    $appendStep = 'save_prepare';
-    $save = $pdo->prepare('INSERT INTO app_state (id,data_json) VALUES (1,?) ON CONFLICT (id) DO UPDATE SET data_json=EXCLUDED.data_json');
-    $appendStep = 'save_execute';
+    $save = $pdo->prepare(stateUpsertSql());
     $save->execute([$json]);
-    } catch (Throwable $error) {
-        error_log('TecHUB appendStateUser failed at ' . $appendStep . ': ' . $error->getMessage());
-        throw $error;
+}
+
+function teacherRequests(PDO $pdo): array {
+    $stmt = $pdo->query("SELECT sp.id,sp.usuario_id,sp.nome,sp.email,sp.status,sp.solicitado_em,sp.decidido_em,sp.decidido_por,
+        u.tipo AS tipo_atual,u.ativo FROM solicitacoes_professores sp JOIN usuarios u ON u.id=sp.usuario_id
+        ORDER BY sp.solicitado_em DESC,sp.id DESC");
+    return array_map(static fn(array $row): array => [
+        'id' => (int)$row['id'],
+        'userId' => (int)$row['usuario_id'],
+        'name' => (string)$row['nome'],
+        'email' => (string)$row['email'],
+        'status' => (string)$row['status'],
+        'requestedAt' => $row['solicitado_em'] ?? null,
+        'decidedAt' => $row['decidido_em'] ?? null,
+        'currentRole' => (string)($row['tipo_atual'] ?? 'ALUNO'),
+        'active' => (bool)($row['ativo'] ?? true),
+    ], $stmt->fetchAll());
+}
+
+function updateTeacherRequestState(PDO $pdo, int $userId, string $role, string $status): void {
+    $row = $pdo->query('SELECT data_json FROM app_state WHERE id=1 FOR UPDATE')->fetch();
+    if (!$row) return;
+    $state = json_decode((string)$row['data_json'], true);
+    if (!is_array($state)) throw new RuntimeException('O estado salvo no banco está corrompido.');
+    foreach ($state['users'] ?? [] as &$stateUser) {
+        if ((string)($stateUser['id'] ?? '') !== 'mysql-user-' . $userId) continue;
+        $stateUser['role'] = $role;
+        $stateUser['teacherRequestStatus'] = $status;
     }
+    unset($stateUser);
+    validateStateCollections($state);
+    $pdo->prepare(stateUpsertSql())->execute([json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)]);
+}
+
+function updateStudentActivity(PDO $pdo, array $current, string $mode, ?string $bookId = null, ?array $favoriteIds = null, bool $syncFeatured = false, mixed $featuredFavoriteId = null): array {
+    $row = $pdo->query('SELECT data_json FROM app_state WHERE id=1 FOR UPDATE')->fetch();
+    if (!$row) answer(['error' => 'Estado da biblioteca indisponível.'], 503);
+    $state = json_decode((string)$row['data_json'], true, 512, JSON_THROW_ON_ERROR);
+    if (!is_array($state)) answer(['error' => 'O estado salvo no banco está corrompido.'], 500);
+    $books = is_array($state['books'] ?? null) ? $state['books'] : [];
+    $bookIds = [];
+    foreach ($books as $book) if (is_array($book) && isset($book['id'])) $bookIds[(string)$book['id']] = true;
+    $stateUserIndex = null;
+    foreach (($state['users'] ?? []) as $index => $stateUser) {
+        if (is_array($stateUser) && ((string)($stateUser['ra'] ?? '') === (string)$current['ra'] || (string)($stateUser['id'] ?? '') === 'mysql-user-' . (int)$current['id'])) {
+            $stateUserIndex = $index;
+            break;
+        }
+    }
+    if ($stateUserIndex === null) answer(['error' => 'Usuário não sincronizado com o estado da biblioteca.'], 409);
+    $stateUser = $state['users'][$stateUserIndex];
+    if ($mode === 'favorites') {
+        $ids = stateIdList($favoriteIds ?? [], 'livros favoritos');
+        foreach ($ids as $id) if (!isset($bookIds[$id])) answer(['error' => 'Um dos livros favoritos não está disponível.'], 422);
+        $featured = null;
+        if ($syncFeatured && $featuredFavoriteId !== null && $featuredFavoriteId !== '') {
+            $featured = (string)stateIdentifier($featuredFavoriteId, 'favorito destacado');
+            if (!in_array($featured, $ids, true)) answer(['error' => 'O favorito destacado precisa estar na lista de favoritos.'], 422);
+        }
+        $events = stateActivityEvents($stateUser['favoriteBookEvents'] ?? null, 'favoritos');
+        $known = array_fill_keys(array_map(static fn(array $item): string => (string)$item['bookId'], $events), true);
+        $now = gmdate('c');
+        foreach ($ids as $id) if (!isset($known[$id])) { $events[] = ['bookId' => $id, 'at' => $now]; $known[$id] = true; }
+        $stateUser['favoriteBookIds'] = $ids;
+        $stateUser['favoriteBookEvents'] = array_slice($events, -1000);
+        if ($syncFeatured) $pdo->prepare('UPDATE usuarios SET livro_favorito_ref=? WHERE id=?')->execute([$featured, (int)$current['id']]);
+        $result = ['favoriteBookIds' => $ids, 'favoriteBookEvents' => $stateUser['favoriteBookEvents']];
+    } elseif ($mode === 'view') {
+        $id = (string)stateIdentifier($bookId ?? '', 'visualizado');
+        if (!isset($bookIds[$id])) answer(['error' => 'Livro não encontrado.'], 404);
+        $ids = stateIdList($stateUser['viewedBookIds'] ?? null, 'livros visualizados');
+        $events = stateActivityEvents($stateUser['viewedBookEvents'] ?? null, 'visualizações');
+        if (!in_array($id, $ids, true)) {
+            $ids[] = $id;
+            $events[] = ['bookId' => $id, 'at' => gmdate('c')];
+        }
+        $stateUser['viewedBookIds'] = array_slice($ids, -500);
+        $stateUser['viewedBookEvents'] = array_slice($events, -1000);
+        $result = ['viewedBookIds' => $stateUser['viewedBookIds'], 'viewedBookEvents' => $stateUser['viewedBookEvents']];
+    } else {
+        answer(['error' => 'Atividade inválida.'], 422);
+    }
+    $state['users'][$stateUserIndex] = $stateUser;
+    validateStateCollections($state);
+    $pdo->prepare(stateUpsertSql())->execute([json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)]);
+    return $result;
 }
 
 function startAuthenticatedSession(array $current): string {
@@ -401,10 +511,6 @@ function passwordMatches(string $password, string $hash): bool {
         || (strlen($hash) === 64 && hash_equals(strtolower($hash), hash('sha256', $password)));
 }
 
-function isUniqueViolation(Throwable $error): bool {
-    return $error instanceof PDOException && in_array((string)$error->getCode(), ['23000', '23505'], true);
-}
-
 function sanitizeState(array $state, array $currentUser): array {
     validateStateCollections($state);
     if ($currentUser['tipo'] !== 'ADM') {
@@ -421,6 +527,8 @@ function sanitizeState(array $state, array $currentUser): array {
         $stateUser['bio'] = $profile['bio'];
         $stateUser['favoriteBookId'] = $profile['favoriteBookId'];
         $stateUser['profileTheme'] = $profile['profileTheme'];
+        if ($profile['teacherRequestStatus'] !== null) $stateUser['teacherRequestStatus'] = $profile['teacherRequestStatus'];
+        else unset($stateUser['teacherRequestStatus']);
     }
     unset($stateUser);
     return $state;
@@ -512,26 +620,31 @@ try {
         $ra = boundedText($data['ra'] ?? '', 30, 'RA', true);
         $password = (string)($data['password'] ?? '');
         if ($password === '' || strlen($password) > 128) answer(['error' => 'RA ou senha inválidos.'], 422);
+        if (rmFormatError($password) !== null && preg_match('/^[A-Za-z0-9]{9}$/D', $password) !== 1) answer(['error' => rmFormatError($password)], 422);
         loginRateLimit('check', $ra);
         $stmt = $pdo->prepare('SELECT * FROM usuarios WHERE ra=? LIMIT 1');
         $stmt->execute([$ra]);
         $current = $stmt->fetch();
-        if (!$current || !(int)$current['ativo'] || !passwordMatches($password, (string)$current['senha_hash'])) {
+        $storedHash = (string)($current['senha_hash'] ?? '');
+        $passwordMatches = false;
+        $passwordNeedsMigration = false;
+        if ($current && (int)$current['ativo'] && $storedHash !== '') {
+            $passwordMatches = password_verify($password, $storedHash);
+            if (!$passwordMatches && strlen($storedHash) === 64) {
+                $passwordMatches = hash_equals(strtolower($storedHash), hash('sha256', $password));
+                $passwordNeedsMigration = $passwordMatches;
+            }
+        }
+        if (!$current || !(int)$current['ativo'] || !$passwordMatches) {
             if (!$current) password_verify($password, '$2y$10$wHjmCzWqt0eSxEJjBk5gx.9L3ctPXjhfW7clwEvLQBe8pBFgN09XK');
             loginRateLimit('failure', $ra);
             answer(['error' => 'RA ou senha inválidos.'], 401);
         }
         loginRateLimit('success', $ra);
-        if (!password_verify($password, (string)$current['senha_hash']) || password_needs_rehash((string)$current['senha_hash'], PASSWORD_DEFAULT)) {
+        if ($passwordNeedsMigration || password_needs_rehash($storedHash, PASSWORD_DEFAULT)) {
             $pdo->prepare('UPDATE usuarios SET senha_hash=? WHERE id=?')->execute([strongPasswordHash($password), $current['id']]);
         }
-        session_regenerate_id(true);
-        $_SESSION['user_id'] = (int)$current['id'];
-        $_SESSION['session_version'] = (int)($current['sessao_versao'] ?? 1);
-        $_SESSION['created_at'] = time();
-        $_SESSION['last_activity'] = time();
-        $_SESSION['last_regeneration'] = time();
-        answer(['user' => safeUser($current), 'csrfToken' => rotateCsrfToken()]);
+        answer(['user' => safeUser($current), 'csrfToken' => startAuthenticatedSession($current), 'legacyRm' => !validRm($password)]);
     }
 
     if ($action === 'profile_update' && $method === 'POST') {
@@ -541,12 +654,17 @@ try {
         fixedWindowRateLimit('profile-update|' . (int)$current['id'], 30, 60 * 60, true);
 
         $data = body();
-        $classroom = boundedText($data['classroom'] ?? '', 10, 'turma', true);
+        $currentClassroom = trim((string)($current['turma'] ?? ''));
+        if (array_key_exists('classroom', $data)) {
+            $requestedClassroom = boundedText($data['classroom'], 10, 'turma');
+            if ($requestedClassroom !== $currentClassroom) answer(['error' => 'A turma só pode ser alterada pela administração.'], 403);
+        }
+        $classroom = $currentClassroom !== '' ? $currentClassroom : null;
         $bio = boundedText($data['bio'] ?? '', 240, 'descrição do perfil');
         $theme = boundedText($data['profileTheme'] ?? 'blue', 20, 'tema do perfil', true);
         $classrooms = ['1MTEC', '1EMIF', '2MTEC', '2EMIF', '3MTEC', '3EMIF'];
         $themes = ['blue', 'violet', 'orange', 'green', 'rose', 'cyan'];
-        if (!in_array($classroom, $classrooms, true)) answer(['error' => 'Selecione uma turma válida.'], 422);
+        if ($classroom !== null && !in_array($classroom, $classrooms, true)) answer(['error' => 'A turma cadastrada é inválida.'], 500);
         if (!in_array($theme, $themes, true)) answer(['error' => 'Selecione um tema de perfil válido.'], 422);
         if (preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', $bio)) answer(['error' => 'A descrição contém caracteres inválidos.'], 422);
 
@@ -567,6 +685,45 @@ try {
         $stmt->execute([$classroom, $bio, $favoriteBookId !== null ? (string)$favoriteBookId : null, $theme, (int)$current['id']]);
         $updated = user($pdo);
         answer(['success' => true, 'user' => safeUser($updated ?? $current)]);
+    }
+
+    if ($action === 'favorites_update' && $method === 'POST') {
+        $current = requireUser($pdo);
+        requireMutationProtection();
+        if ((string)$current['tipo'] !== 'ALUNO') answer(['error' => 'Somente alunos podem registrar favoritos.'], 403);
+        fixedWindowRateLimit('favorites-update|' . (int)$current['id'], 60, 60 * 60, true);
+        $data = body();
+        $favoriteIds = $data['favoriteBookIds'] ?? null;
+        if (!is_array($favoriteIds)) answer(['error' => 'A lista de favoritos é inválida.'], 422);
+        $syncFeatured = array_key_exists('favoriteBookId', $data);
+        $featuredFavoriteId = $data['favoriteBookId'] ?? null;
+        $pdo->beginTransaction();
+        try {
+            $result = updateStudentActivity($pdo, $current, 'favorites', null, $favoriteIds, $syncFeatured, $featuredFavoriteId);
+            $pdo->commit();
+            answer(['success' => true] + $result);
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
+    }
+
+    if ($action === 'activity_book_view' && $method === 'POST') {
+        $current = requireUser($pdo);
+        requireMutationProtection();
+        if ((string)$current['tipo'] !== 'ALUNO') answer(['error' => 'Somente alunos podem registrar atividade de leitura.'], 403);
+        fixedWindowRateLimit('book-view|' . (int)$current['id'], 300, 60 * 60, true);
+        $data = body();
+        $bookId = (string)($data['bookId'] ?? '');
+        $pdo->beginTransaction();
+        try {
+            $result = updateStudentActivity($pdo, $current, 'view', $bookId);
+            $pdo->commit();
+            answer(['success' => true] + $result);
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
     }
 
     if ($action === 'logout' && $method === 'POST') {
@@ -594,28 +751,36 @@ try {
     if ($action === 'register' && $method === 'POST') {
         requireMutationProtection();
         $data = body();
-        [$name, $ra, $password, $email, $role] = registrationFields($data);
+        [$name, $ra, $password, $email, $role, $classroom] = registrationFields($data);
         registrationRequestRateLimit($email);
         $pdo->beginTransaction();
         try {
             $exists = $pdo->prepare('SELECT id FROM usuarios WHERE ra=? OR LOWER(email)=? LIMIT 1');
             $exists->execute([$ra, $email]);
             if ($exists->fetchColumn()) { $pdo->rollBack(); answer(['error' => 'Não foi possível cadastrar com esse RA ou e-mail.'], 409); }
-            $insert = $pdo->prepare('INSERT INTO usuarios (nome,ra,senha_hash,email,email_verificado_em,tipo,ativo) VALUES (?,?,?,?,NULL,?,1) RETURNING id');
-            $insert->execute([$name, $ra, strongPasswordHash($password), $email, $role]);
-            $userId = (int)$insert->fetchColumn();
-            appendStateUser($pdo, $userId, $name, $ra, $role, $email);
+            // O cadastro público nunca concede PROFESSOR. A seleção desse
+            // perfil cria somente uma solicitação, que será decidida pela ADM.
+            $persistedRole = 'ALUNO';
+            $insert = $pdo->prepare('INSERT INTO usuarios (nome,ra,senha_hash,email,email_verificado_em,turma,tipo,ativo) VALUES (?,?,?,?,NULL,?,?,1)');
+            $insert->execute([$name, $ra, strongPasswordHash($password), $email, $classroom, $persistedRole]);
+            $userId = (int)($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' ? $pdo->query('SELECT LASTVAL()')->fetchColumn() : $pdo->lastInsertId());
+            $requestStatus = $role === 'PROFESSOR' ? 'PENDENTE' : null;
+            appendStateUser($pdo, $userId, $name, $ra, $persistedRole, $email, $requestStatus, $classroom);
+            if ($requestStatus !== null) {
+                $request = $pdo->prepare('INSERT INTO solicitacoes_professores (usuario_id,nome,email,status) VALUES (?,?,?,?)');
+                $request->execute([$userId, $name, $email, $requestStatus]);
+            }
             $pdo->commit();
-            answer(['success' => true]);
+            answer(['success' => true, 'role' => $persistedRole, 'classroom' => $classroom, 'teacherRequestStatus' => $requestStatus]);
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
-            if (isUniqueViolation($error)) answer(['error' => 'Não foi possível cadastrar com esse RA ou e-mail.'], 409);
+            if ($error instanceof PDOException && in_array($error->getCode(), ['23000', '23505'], true)) answer(['error' => 'Não foi possível cadastrar com esse RA ou e-mail.'], 409);
             throw $error;
         }
     }
 
     if ($action === 'password_recovery_reset' && $method === 'POST') {
-        answer(['error' => 'A recuperação mantém o RM/senha atual e autoriza apenas um login seguro.'], 410);
+        answer(['error' => 'A recuperação mantém o RM atual e autoriza apenas um login seguro.'], 410);
     }
 
     if ($action === 'password_recovery_request' && $method === 'POST') {
@@ -732,8 +897,8 @@ try {
         $email = normalizeEmailAddress(boundedText($data['email'] ?? '', 180, 'e-mail'));
         if (strlen($name) < 3 || !validRa($ra)) answer(['error' => 'Informe nome e RA válido com 5 dígitos.'], 422);
         $role = in_array($data['role'] ?? 'ALUNO', ['ALUNO', 'PROFESSOR', 'EXTERNO', 'ADM'], true) ? (string)$data['role'] : 'ALUNO';
-        $passwordError = newPasswordError($password, $ra, $email);
-        if ($passwordError !== null) answer(['error' => $passwordError], 422);
+        $rmError = rmFormatError($password);
+        if ($rmError !== null) answer(['error' => $rmError], 422);
         if (in_array($role, ['ALUNO', 'PROFESSOR', 'ADM'], true)) {
             $emailError = institutionalEmailError($email, $role === 'ALUNO' ? 'ALUNO' : 'PROFESSOR');
             if ($emailError !== null) answer(['error' => $emailError], 422);
@@ -742,35 +907,21 @@ try {
         }
 
         $pdo->beginTransaction();
-        $adminCreateStep = 'begin';
         try {
-            $adminCreateStep = 'exists';
             $exists = $email === ''
                 ? $pdo->prepare('SELECT id FROM usuarios WHERE ra=? LIMIT 1')
                 : $pdo->prepare('SELECT id FROM usuarios WHERE ra=? OR LOWER(email)=? LIMIT 1');
             $exists->execute($email === '' ? [$ra] : [$ra, $email]);
             if ($exists->fetchColumn()) { $pdo->rollBack(); answer(['error' => 'Já existe um usuário com este RA ou e-mail.'], 409); }
-            $adminCreateStep = 'insert';
-            $insert = $pdo->prepare('INSERT INTO usuarios (nome,ra,senha_hash,email,email_verificado_em,tipo,ativo) VALUES (?,?,?,?,CURRENT_TIMESTAMP,?,1) RETURNING id');
+            $insert = $pdo->prepare('INSERT INTO usuarios (nome,ra,senha_hash,email,email_verificado_em,tipo,ativo) VALUES (?,?,?,?,NOW(),?,1)');
             $insert->execute([$name, $ra, strongPasswordHash($password), $email !== '' ? $email : null, $role]);
-            $newId = (int)$insert->fetchColumn();
+            $newId = (int)($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' ? $pdo->query('SELECT LASTVAL()')->fetchColumn() : $pdo->lastInsertId());
+            appendStateUser($pdo, $newId, $name, $ra, $role, $email);
             $pdo->commit();
-            // O registro principal fica confirmado antes do espelhamento
-            // legado; assim um estado antigo corrompido não aborta o cadastro.
-            $adminCreateStep = 'append_state';
-            try {
-                $pdo->beginTransaction();
-                appendStateUser($pdo, $newId, $name, $ra, $role, $email);
-                $pdo->commit();
-            } catch (Throwable $stateError) {
-                if ($pdo->inTransaction()) $pdo->rollBack();
-                error_log('TecHUB admin_user_create state sync failed: ' . $stateError->getMessage());
-            }
             answer(['success' => true, 'stateUserId' => 'mysql-user-' . $newId]);
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
-            error_log('TecHUB admin_user_create failed at ' . $adminCreateStep . ': ' . $error->getMessage());
-            if (isUniqueViolation($error)) answer(['error' => 'Já existe um usuário com este RA ou e-mail.'], 409);
+            if ($error instanceof PDOException && in_array($error->getCode(), ['23000', '23505'], true)) answer(['error' => 'Já existe um usuário com este RA ou e-mail.'], 409);
             throw $error;
         }
     }
@@ -802,12 +953,12 @@ try {
             if ($stateRow) {
                 $state = json_decode((string)$stateRow['data_json'], true);
                 if (!is_array($state)) { $pdo->rollBack(); answer(['error' => 'O estado salvo no banco está corrompido.'], 500); }
-                foreach (($state['users'] ?? []) as &$stateUser) {
+                foreach ($state['users'] as &$stateUser) {
                     if ((string)($stateUser['ra'] ?? '') === $ra) $stateUser['active'] = (bool)$active;
                 }
                 unset($stateUser);
                 validateStateCollections($state);
-                $save = $pdo->prepare('INSERT INTO app_state (id,data_json) VALUES (1,?) ON CONFLICT (id) DO UPDATE SET data_json=EXCLUDED.data_json');
+                $save = $pdo->prepare(stateUpsertSql());
                 $save->execute([json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)]);
             }
             $pdo->commit();
@@ -848,7 +999,7 @@ try {
                     $state['notifications'] = array_values(array_filter($state['notifications'] ?? [], fn(array $item): bool => (string)($item['userId'] ?? '') !== $stateUserId));
                 }
                 validateStateCollections($state);
-                $save = $pdo->prepare('INSERT INTO app_state (id,data_json) VALUES (1,?) ON CONFLICT (id) DO UPDATE SET data_json=EXCLUDED.data_json');
+                $save = $pdo->prepare(stateUpsertSql());
                 $save->execute([json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)]);
             }
             $pdo->commit();
@@ -859,11 +1010,162 @@ try {
         }
     }
 
+    if ($action === 'teacher_requests' && $method === 'GET') {
+        requireAdmin($pdo);
+        answer(['requests' => teacherRequests($pdo)]);
+    }
+
+    foreach (['teacher_request_approve' => 'APROVADA', 'teacher_request_reject' => 'RECUSADA'] as $requestAction => $newStatus) {
+        if ($action !== $requestAction || $method !== 'POST') continue;
+        $admin = requireAdmin($pdo);
+        requireMutationProtection();
+        $data = body();
+        $requestId = filter_var($data['requestId'] ?? $data['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($requestId === false || $requestId === null) answer(['error' => 'Solicitação inválida.'], 422);
+
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare('SELECT sp.id,sp.usuario_id,sp.status,u.tipo FROM solicitacoes_professores sp JOIN usuarios u ON u.id=sp.usuario_id WHERE sp.id=? FOR UPDATE');
+            $stmt->execute([(int)$requestId]);
+            $request = $stmt->fetch();
+            if (!$request) { $pdo->rollBack(); answer(['error' => 'Solicitação não encontrada.'], 404); }
+            if ((string)$request['status'] !== 'PENDENTE') { $pdo->rollBack(); answer(['error' => 'Esta solicitação já foi decidida.'], 409); }
+
+            $targetRole = $newStatus === 'APROVADA' ? 'PROFESSOR' : 'ALUNO';
+            $pdo->prepare('UPDATE solicitacoes_professores SET status=?,decidido_em=NOW(),decidido_por=? WHERE id=?')->execute([$newStatus, (int)$admin['id'], (int)$requestId]);
+            $pdo->prepare('UPDATE usuarios SET tipo=? WHERE id=?')->execute([$targetRole, (int)$request['usuario_id']]);
+            updateTeacherRequestState($pdo, (int)$request['usuario_id'], $targetRole, $newStatus);
+            $pdo->commit();
+            answer(['success' => true, 'requestId' => (int)$requestId, 'status' => $newStatus, 'role' => $targetRole]);
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
+    }
+
+    if ($action === 'admin_student_profile' && $method === 'GET') {
+        requireAdmin($pdo);
+        $requestedId = filter_var($_GET['userId'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $requestedRa = boundedText($_GET['ra'] ?? '', 30, 'RA');
+        if (($requestedId === false || $requestedId === null) && $requestedRa === '') answer(['error' => 'Aluno inválido.'], 422);
+
+        $stmt = $pdo->prepare("SELECT u.id,u.nome,u.ra,u.email,u.cpf,u.tipo,u.ativo,u.sessao_versao,u.criado_em,u.turma,u.bio,u.livro_favorito_ref,u.tema_perfil,
+            (SELECT sp.status FROM solicitacoes_professores sp WHERE sp.usuario_id=u.id ORDER BY sp.solicitado_em DESC,sp.id DESC LIMIT 1) AS solicitacao_professor_status
+            FROM usuarios u WHERE " . (($requestedId !== false && $requestedId !== null) ? 'u.id=?' : 'u.ra=?') . " AND u.tipo='ALUNO' LIMIT 1");
+        $stmt->execute([($requestedId !== false && $requestedId !== null) ? (int)$requestedId : $requestedRa]);
+        $student = $stmt->fetch();
+        if (!$student) answer(['error' => 'Aluno não encontrado.'], 404);
+        $targetId = (int)$student['id'];
+
+        $reservations = [];
+        $favoriteBookIds = [];
+        $favoriteBookEvents = [];
+        $stateRow = $pdo->query('SELECT data_json FROM app_state WHERE id=1')->fetch();
+        if ($stateRow) {
+            $state = json_decode((string)$stateRow['data_json'], true, 512, JSON_THROW_ON_ERROR);
+            if (!is_array($state)) answer(['error' => 'O estado salvo no banco está corrompido.'], 500);
+            $stateUserIds = ['mysql-user-' . (int)$targetId, (string)(int)$targetId];
+            foreach (($state['users'] ?? []) as $stateUser) {
+                if (is_array($stateUser) && (string)($stateUser['ra'] ?? '') === (string)$student['ra']) {
+                    $stateUserIds[] = (string)($stateUser['id'] ?? '');
+                    $favoriteBookIds = stateIdList($stateUser['favoriteBookIds'] ?? null, 'livros favoritos');
+                    $favoriteBookEvents = stateActivityEvents($stateUser['favoriteBookEvents'] ?? null, 'favoritos');
+                    break;
+                }
+            }
+            $allowedReservationFields = array_flip(['id','userId','bookId','status','reservedAt','pickupDate','dueDate','returnDate','promotedAt','cancelledAt']);
+            foreach (($state['reservations'] ?? []) as $reservation) {
+                if (!is_array($reservation) || !in_array((string)($reservation['userId'] ?? ''), $stateUserIds, true)) continue;
+                $reservations[] = array_intersect_key($reservation, $allowedReservationFields);
+            }
+        }
+        answer(['user' => safeUser($student), 'reservations' => $reservations, 'favoriteBookIds' => $favoriteBookIds, 'favoriteBookEvents' => $favoriteBookEvents]);
+    }
+
+    if ($action === 'admin_student_profile_update' && $method === 'POST') {
+        $admin = requireAdmin($pdo);
+        requireMutationProtection();
+        $data = body();
+        $requestedId = filter_var($data['userId'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $requestedRa = boundedText($data['ra'] ?? '', 30, 'RA');
+        if (($requestedId === false || $requestedId === null) && $requestedRa === '') answer(['error' => 'Aluno inválido.'], 422);
+        $targetStmt = $pdo->prepare("SELECT * FROM usuarios WHERE " . (($requestedId !== false && $requestedId !== null) ? 'id=?' : 'ra=?') . " AND tipo='ALUNO' LIMIT 1");
+        $targetStmt->execute([($requestedId !== false && $requestedId !== null) ? (int)$requestedId : $requestedRa]);
+        $student = $targetStmt->fetch();
+        if (!$student) answer(['error' => 'Aluno não encontrado.'], 404);
+
+        $classroom = boundedText($data['classroom'] ?? '', 10, 'turma', true);
+        $bio = boundedText($data['bio'] ?? '', 240, 'descrição do perfil');
+        $theme = boundedText($data['profileTheme'] ?? 'blue', 20, 'tema do perfil', true);
+        $classrooms = ['1MTEC', '1EMIF', '2MTEC', '2EMIF', '3MTEC', '3EMIF'];
+        $themes = ['blue', 'violet', 'orange', 'green', 'rose', 'cyan'];
+        if (!in_array($classroom, $classrooms, true)) answer(['error' => 'Selecione uma turma válida.'], 422);
+        if (!in_array($theme, $themes, true)) answer(['error' => 'Selecione um tema de perfil válido.'], 422);
+        if (preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', $bio)) answer(['error' => 'A descrição contém caracteres inválidos.'], 422);
+
+        $favoriteBookIdsProvided = array_key_exists('favoriteBookIds', $data);
+        $favoriteBookIds = null;
+        if ($favoriteBookIdsProvided) {
+            if (!is_array($data['favoriteBookIds'])) answer(['error' => 'A lista de favoritos é inválida.'], 422);
+            $favoriteBookIds = stateIdList($data['favoriteBookIds'], 'livros favoritos');
+        }
+        $favoriteBookId = null;
+        if (array_key_exists('favoriteBookId', $data) && $data['favoriteBookId'] !== null && $data['favoriteBookId'] !== '') {
+            $favoriteBookId = (string)stateIdentifier($data['favoriteBookId'], 'livro favorito');
+        }
+
+        $pdo->beginTransaction();
+        try {
+            $row = $pdo->query('SELECT data_json FROM app_state WHERE id=1 FOR UPDATE')->fetch();
+            if (!$row) { $pdo->rollBack(); answer(['error' => 'Estado da biblioteca indisponível.'], 503); }
+            $state = json_decode((string)$row['data_json'], true, 512, JSON_THROW_ON_ERROR);
+            if (!is_array($state)) { $pdo->rollBack(); answer(['error' => 'O estado salvo no banco está corrompido.'], 500); }
+            $bookIds = [];
+            foreach (($state['books'] ?? []) as $book) if (is_array($book) && isset($book['id'])) $bookIds[(string)$book['id']] = true;
+            if ($favoriteBookIds !== null) {
+                foreach ($favoriteBookIds as $bookId) if (!isset($bookIds[$bookId])) { $pdo->rollBack(); answer(['error' => 'Um dos livros favoritos não está disponível.'], 422); }
+            }
+            if ($favoriteBookId !== null && !isset($bookIds[$favoriteBookId])) { $pdo->rollBack(); answer(['error' => 'O livro favorito selecionado não está disponível.'], 422); }
+            if ($favoriteBookIds !== null && $favoriteBookId !== null && !in_array($favoriteBookId, $favoriteBookIds, true)) { $pdo->rollBack(); answer(['error' => 'O favorito destacado precisa estar na lista de favoritos.'], 422); }
+
+            $stateUserIndex = null;
+            foreach (($state['users'] ?? []) as $index => $stateUser) {
+                if (is_array($stateUser) && ((string)($stateUser['ra'] ?? '') === (string)$student['ra'] || (string)($stateUser['id'] ?? '') === 'mysql-user-' . (int)$student['id'])) { $stateUserIndex = $index; break; }
+            }
+            if ($stateUserIndex === null) { $pdo->rollBack(); answer(['error' => 'Aluno não sincronizado com o estado da biblioteca.'], 409); }
+            $stateUser = $state['users'][$stateUserIndex];
+            $stateUser['classroom'] = $classroom;
+            $stateUser['bio'] = $bio;
+            $stateUser['favoriteBookId'] = $favoriteBookId ?? '';
+            $stateUser['profileTheme'] = $theme;
+            if ($favoriteBookIds !== null) {
+                $events = stateActivityEvents($stateUser['favoriteBookEvents'] ?? null, 'favoritos');
+                $known = array_fill_keys(array_map(static fn(array $item): string => (string)$item['bookId'], $events), true);
+                foreach ($favoriteBookIds as $bookId) if (!isset($known[$bookId])) { $events[] = ['bookId' => $bookId, 'at' => gmdate('c')]; $known[$bookId] = true; }
+                $stateUser['favoriteBookIds'] = $favoriteBookIds;
+                $stateUser['favoriteBookEvents'] = array_slice($events, -1000);
+            }
+            $state['users'][$stateUserIndex] = $stateUser;
+            validateStateCollections($state);
+            $pdo->prepare('UPDATE usuarios SET turma=?,bio=?,livro_favorito_ref=?,tema_perfil=? WHERE id=?')->execute([$classroom, $bio, $favoriteBookId, $theme, (int)$student['id']]);
+            $pdo->prepare(stateUpsertSql())->execute([json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)]);
+            $pdo->commit();
+            $student['turma'] = $classroom; $student['bio'] = $bio; $student['livro_favorito_ref'] = $favoriteBookId; $student['tema_perfil'] = $theme;
+            answer(['success' => true, 'user' => safeUser($student), 'favoriteBookIds' => stateIdList($stateUser['favoriteBookIds'] ?? [], 'livros favoritos'), 'favoriteBookEvents' => stateActivityEvents($stateUser['favoriteBookEvents'] ?? null, 'favoritos')]);
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
+    }
+
     if ($action === 'state' && $method === 'GET') {
         $current = requireUser($pdo);
         $row = $pdo->query('SELECT data_json FROM app_state WHERE id=1')->fetch();
         $state = $row ? json_decode($row['data_json'], true) : null;
-        answer(['db' => is_array($state) ? sanitizeState($state, $current) : null]);
+        answer([
+            'db' => is_array($state) ? sanitizeState($state, $current) : null,
+            'teacherRequests' => $current['tipo'] === 'ADM' ? teacherRequests($pdo) : [],
+        ]);
     }
 
     if ($action === 'save_state' && $method === 'POST') {
@@ -917,7 +1219,7 @@ try {
                 syncKnownUsers($pdo, $requested['users'], $currentUser);
             }
 
-            $stmt = $pdo->prepare('INSERT INTO app_state (id,data_json) VALUES (1,?) ON CONFLICT (id) DO UPDATE SET data_json=EXCLUDED.data_json');
+            $stmt = $pdo->prepare(stateUpsertSql());
             $stmt->execute([json_encode($requested, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)]);
             $pdo->commit();
             answer(['success' => true]);
@@ -930,60 +1232,22 @@ try {
     if ($action === 'books' && $method === 'GET') {
         $limit = min(1000, max(1, (int)($_GET['limit'] ?? 100)));
         $offset = max(0, (int)($_GET['offset'] ?? 0));
-        // Branches Neon criados a partir de um dump legado podem não conter
-        // ainda as colunas opcionais de capa. Monte a projeção a partir do
-        // catálogo real e preencha ausências com NULL, mantendo o endpoint
-        // compatível sem expor um erro SQL ao navegador.
-        $expectedColumns = ['id', 'titulo', 'autor_nome', 'autor_sobrenome', 'editora', 'assunto', 'numero_tombo', 'isbn', 'ano_publicacao', 'paginas', 'descricao', 'quantidade_exemplares', 'capa_url', 'capa_blob'];
-        $availableStmt = $pdo->prepare("SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'livros'");
-        $availableStmt->execute();
-        $available = array_fill_keys(array_map('strval', $availableStmt->fetchAll(PDO::FETCH_COLUMN)), true);
+        // O painel salva no app_state: o catálogo público deve ler a mesma fonte.
+        $stateRow = $pdo->query('SELECT data_json FROM app_state WHERE id=1')->fetch();
+        if ($stateRow) {
+            $state = json_decode((string)$stateRow['data_json'], true, 512, JSON_THROW_ON_ERROR);
+            $books = is_array($state['books'] ?? null) ? $state['books'] : [];
+            usort($books, static fn(array $a, array $b): int => strcasecmp((string)($a['title'] ?? ''), (string)($b['title'] ?? '')));
+            $fields = array_flip(['id','title','authorFirst','authorLast','author','publisher','subject','genre','registrationNumber','code','year','pages','total','description','cover','color','accent']);
+            answer(['books' => array_map(static fn(array $book): array => array_intersect_key($book, $fields), array_slice($books, $offset, $limit))]);
+        }
+        // LIMIT/OFFSET já foram convertidos para inteiros e limitados acima.
+        // Interpolá-los evita o crash observado no MariaDB/XAMPP ao preparar
+        // esta consulta com placeholders nativos.
+        $sql = sprintf('SELECT id,titulo,autor_nome,autor_sobrenome,editora,assunto,numero_tombo,isbn,ano_publicacao,paginas,descricao,quantidade_exemplares,capa_url,capa_blob FROM livros ORDER BY titulo LIMIT %d OFFSET %d', $limit, $offset);
+        $stmt = $pdo->query($sql);
         $books = [];
-        if (isset($available['id'], $available['titulo'])) {
-            $projection = [];
-            foreach ($expectedColumns as $column) {
-                $quoted = '"' . $column . '"';
-                $projection[] = isset($available[$column]) ? $quoted : 'NULL AS ' . $quoted;
-            }
-            // LIMIT/OFFSET já foram convertidos para inteiros e limitados acima.
-            $sql = sprintf('SELECT %s FROM "livros" ORDER BY "titulo" LIMIT %d OFFSET %d', implode(',', $projection), $limit, $offset);
-            $stmt = $pdo->query($sql);
-            foreach ($stmt->fetchAll() as $book) $books[] = ['id' => (int)$book['id'], 'title' => $book['titulo'], 'authorFirst' => $book['autor_nome'], 'authorLast' => $book['autor_sobrenome'], 'author' => trim($book['autor_sobrenome'] . ', ' . $book['autor_nome'], ', '), 'publisher' => $book['editora'], 'subject' => $book['assunto'], 'genre' => $book['assunto'], 'registrationNumber' => $book['numero_tombo'] ?? '', 'code' => $book['numero_tombo'] ?? '', 'year' => (int)($book['ano_publicacao'] ?? 0), 'pages' => (int)($book['paginas'] ?? 0), 'total' => (int)$book['quantidade_exemplares'], 'description' => $book['descricao'] ?? '', 'cover' => !empty($book['capa_blob']) ? 'php/capa.php?id=' . (int)$book['id'] : safeCover($book['capa_url'] ?? null)];
-        }
-        // O estado legado continua sendo a fonte de compatibilidade quando
-        // a tabela normalizada está vazia (por exemplo, após importar apenas
-        // app_state para um branch Neon já existente).
-        if (!$books) {
-            try {
-                $stateRow = $pdo->query('SELECT data_json FROM app_state WHERE id=1')->fetch();
-                $legacyBooks = $stateRow ? json_decode((string)$stateRow['data_json'], true)['books'] ?? [] : [];
-                foreach (array_slice(is_array($legacyBooks) ? $legacyBooks : [], $offset, $limit) as $legacy) {
-                    if (!is_array($legacy) || trim((string)($legacy['title'] ?? '')) === '') continue;
-                    $authorFirst = (string)($legacy['authorFirst'] ?? '');
-                    $authorLast = (string)($legacy['authorLast'] ?? '');
-                    $subject = (string)($legacy['subject'] ?? $legacy['genre'] ?? 'Geral');
-                    $books[] = [
-                        'id' => (int)preg_replace('/\D+/', '', (string)($legacy['id'] ?? '0')),
-                        'title' => (string)$legacy['title'],
-                        'authorFirst' => $authorFirst,
-                        'authorLast' => $authorLast,
-                        'author' => (string)($legacy['author'] ?? trim($authorLast . ', ' . $authorFirst, ', ')),
-                        'publisher' => (string)($legacy['publisher'] ?? ''),
-                        'subject' => $subject,
-                        'genre' => (string)($legacy['genre'] ?? $subject),
-                        'registrationNumber' => (string)($legacy['registrationNumber'] ?? $legacy['code'] ?? ''),
-                        'code' => (string)($legacy['code'] ?? $legacy['registrationNumber'] ?? ''),
-                        'year' => (int)($legacy['year'] ?? 0),
-                        'pages' => (int)($legacy['pages'] ?? 0),
-                        'total' => max(1, (int)($legacy['total'] ?? 1)),
-                        'description' => (string)($legacy['description'] ?? ''),
-                        'cover' => safeCover($legacy['cover'] ?? null),
-                    ];
-                }
-            } catch (Throwable $legacyError) {
-                error_log('TecHUB legacy catalog fallback error: ' . $legacyError->getMessage());
-            }
-        }
+        foreach ($stmt->fetchAll() as $book) $books[] = ['id' => (int)$book['id'], 'title' => $book['titulo'], 'authorFirst' => $book['autor_nome'], 'authorLast' => $book['autor_sobrenome'], 'author' => trim($book['autor_sobrenome'] . ', ' . $book['autor_nome'], ', '), 'publisher' => $book['editora'], 'subject' => $book['assunto'], 'genre' => $book['assunto'], 'registrationNumber' => $book['numero_tombo'] ?? '', 'code' => $book['numero_tombo'] ?? '', 'year' => (int)($book['ano_publicacao'] ?? 0), 'pages' => (int)($book['paginas'] ?? 0), 'total' => (int)$book['quantidade_exemplares'], 'description' => $book['descricao'] ?? '', 'cover' => !empty($book['capa_blob']) ? 'php/capa.php?id=' . (int)$book['id'] : safeCover($book['capa_url'] ?? null)];
         answer(['books' => $books]);
     }
 
